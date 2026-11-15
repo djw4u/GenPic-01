@@ -1,0 +1,24 @@
+[project]
+name = "genpic-01"
+version = "0.1.0"
+description = "GenPic - generate SVG pictures from random and algorithm based parameters"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Jürgen Wendt" }]
+requires-python = ">=3.15"
+# what gp_basics.py imports
+dependencies = [
+    "jinja2>=3.1.6",
+    "lxml>=6.1.3",
+    "numpy>=2.5.4",
+]
+
+# only needed to run GPGH02-SVG-Generator.ipynb (installed by default with `uv sync`)
+[dependency-groups]
+dev = [
+    "jupyter>=1.1.1",
+]
+
+# plain scripts and a notebook in one directory, no installable package (yet)
+[tool.uv]
+package = false
