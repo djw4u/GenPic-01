@@ -9,7 +9,16 @@
       "12in"
     ],
     "background": {
-      "fill": "#F0BE7C",
+      "fill": {
+        "palette": {
+          "generate": 12,
+          "steps": [
+            13,
+            17,
+            23
+          ]
+        }
+      },
       "opacity": 0.3,
       "stroke": "#32A0A5",
       "stroke-opacity": 0.3,
@@ -73,26 +82,35 @@
     "fill": {
       "func": "random_choice",
       "input": [
-        [
-          "#9C81A1",
-          "#27C55C",
-          "#0D2CFD",
-          "#D08117",
-          "#EAC5B8",
-          "#681B45",
-          "#001B00",
-          "#F77073"
-        ]
+        {
+          "palette": {
+            "generate": 12,
+            "steps": [
+              13,
+              17,
+              23
+            ]
+          }
+        }
       ]
     },
     "stroke": {
       "func": "random_choice",
       "input": [
-        [
-          "#0D2CFD",
-          "#D08117",
-          "#EAC5B8"
-        ]
+        {
+          "palette": {
+            "generate": 12,
+            "steps": [
+              13,
+              17,
+              23
+            ]
+          },
+          "take": [
+            2,
+            9
+          ]
+        }
       ]
     },
     "stroke-opacity": {

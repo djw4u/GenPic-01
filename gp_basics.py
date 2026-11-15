@@ -1,4 +1,5 @@
 # import standard moduls
+import copy
 import gzip
 import json
 import os
@@ -185,9 +186,107 @@ RM_FUNCTION = {'random_randint': random_randint,
                'fifo_loop': fifo_loop}
 
 
-def get_palette(palette_id):
-    palettes = load_json(os.path.join(MODULE_DIR, 'color-palettes.json'))
-    return palettes[str(palette_id)]
+#---------------------------- palettes (spec 004) ----------------------------#
+PALETTE_FILE = os.path.join(MODULE_DIR, 'color-palettes.json')
+
+# the 147 colour keywords of SVG 1.1
+SVG_COLOR_NAMES = frozenset("""
+aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond
+blue blueviolet brown burlywood cadetblue chartreuse chocolate coral
+cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray
+darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid
+darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey
+darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue
+firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod
+gray grey green greenyellow honeydew hotpink indianred indigo ivory khaki
+lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
+lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon
+lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue
+lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue
+mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen
+mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin
+navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod
+palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum
+powderblue purple red rosybrown royalblue saddlebrown salmon sandybrown
+seagreen seashell sienna silver skyblue slateblue slategray slategrey snow
+springgreen steelblue tan teal thistle tomato turquoise violet wheat white
+whitesmoke yellow yellowgreen""".split())
+
+_HEX = frozenset('0123456789abcdefABCDEF')
+
+
+def is_color(value):
+    """#RRGGBB or an SVG colour name"""
+    if not isinstance(value, str):
+        return False
+    if value.startswith('#'):
+        return len(value) == 7 and all(c in _HEX for c in value[1:])
+    return value in SVG_COLOR_NAMES
+
+
+def load_palettes(fname=None):
+    """All palettes of the palette file as {number: [colours]}"""
+    fname = fname or PALETTE_FILE
+    palettes = {}
+    for key, colors in load_json(fname).items():
+        bad = [c for c in colors if not is_color(c)]
+        if not colors or bad:
+            raise ValueError('{}: palette {} has invalid colours {}'.format(fname, key, bad))
+        palettes[int(key)] = colors
+    return palettes
+
+
+def get_palette(number, fname=None):
+    palettes = load_palettes(fname)
+    if int(number) not in palettes:
+        raise ValueError('palette {} does not exist'.format(number))
+    return palettes[int(number)]
+
+
+def random_palette(rng, palettes=None):
+    """(number, colours) of a palette picked with rng"""
+    palettes = palettes if palettes is not None else load_palettes()
+    number = rng.choice(sorted(palettes))
+    return number, palettes[number]
+
+
+def generate_palette(count, rng, steps=(1, 1, 1)):
+    """count random colours #RRGGBB; channel values from range(0, 255, step)"""
+    return [rgb2hex(*(rng.randrange(0, 255, st) for st in steps))
+            for _ in range(count)]
+
+
+def add_palette(colors, fname=None):
+    """Add a palette under the next free number, return the number"""
+    fname = fname or PALETTE_FILE
+    if not colors or not all(is_color(c) for c in colors):
+        raise ValueError('add_palette: not a list of colours: {}'.format(colors))
+    palettes = load_json(fname)
+    number = max(int(k) for k in palettes) + 1
+    palettes[str(number)] = list(colors)
+    with open(fname, 'w') as f:
+        f.write('{' + ',\n'.join('"{}": {}'.format(k, json.dumps(v))
+                                  for k, v in palettes.items()) + '}\n')
+    return number
+
+
+def palette_to_html(palettes):
+    """HTML table of colour swatches; palettes: numbers and/or colour lists"""
+    td = ('<td style="background-color:{0};width:70px;height:40px;'
+          'font-size:9px;text-align:center;color:{1}">{0}</td>')
+    rows = []
+    for p in palettes:
+        label, colors = (str(p), get_palette(p)) if isinstance(p, int) else ('-', p)
+        cells = ''.join(td.format(c, 'black' if _light(c) else 'white') for c in colors)
+        rows.append('<tr><th style="padding-right:8px">{}</th>{}</tr>'.format(label, cells))
+    return '<table style="border-collapse:collapse">' + ''.join(rows) + '</table>'
+
+
+def _light(color):
+    if not color.startswith('#'):
+        return True
+    r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    return 0.299 * r + 0.587 * g + 0.114 * b > 140
 
 
 
@@ -302,8 +401,81 @@ def _check_input(name, func, inp):
             fail('needs [[population], k] with 0 <= k <= len(population)')
 
 
-def validate_controls(controls):
-    """Check controls against spec 001, raise ValueError naming the problem"""
+COLOR_ATTRIBUTES = ('fill', 'stroke')
+
+
+class _PaletteSource:
+    """Loads the palette file only when it is needed, at most once"""
+    def __init__(self, fname=None):
+        self.fname, self._palettes = fname, None
+
+    def get(self):
+        if self._palettes is None:
+            self._palettes = load_palettes(self.fname)
+        return self._palettes
+
+
+def _is_ref(v):
+    return isinstance(v, dict)
+
+
+def _check_palette_ref(where, ref, source, background=False):
+    """Check a palette reference (spec 004); where names it in errors"""
+    def fail(msg):
+        raise ValueError('{}: palette reference {}'.format(where, msg))
+
+    allowed = {'palette', 'take', 'colors', 'chosen'} | (
+        {'index', 'color'} if background else set())
+    unknown = set(ref) - allowed
+    if unknown:
+        fail('has unknown keys {}'.format(sorted(unknown)))
+    if 'colors' in ref:
+        cs = ref['colors']
+        if not (isinstance(cs, list) and cs and all(is_color(c) for c in cs)):
+            fail("'colors' must be a non-empty list of colours")
+    if 'color' in ref and not is_color(ref['color']):
+        fail("'color' is not a colour")
+    p = ref.get('palette')
+    size = len(ref['colors']) if 'colors' in ref else None
+    full = None
+    if _is_int(p):
+        if 'colors' not in ref:
+            if p not in source.get():
+                fail('palette {} does not exist'.format(p))
+            full = len(source.get()[p])
+    elif p == 'random':
+        pass
+    elif isinstance(p, dict):
+        if set(p) - {'generate', 'steps'} or not (_is_int(p.get('generate'))
+                                                  and p['generate'] > 0):
+            fail("'generate' must be a positive integer")
+        st = p.get('steps', [1, 1, 1])
+        if not (isinstance(st, list) and len(st) == 3
+                and all(_is_int(v) and 1 <= v <= 255 for v in st)):
+            fail("'steps' must be three integers 1 ... 255")
+        full = p['generate']
+    else:
+        fail("'palette' must be a number, \"random\" or {\"generate\": n}")
+    if 'take' in ref:
+        t = ref['take']
+        if not (isinstance(t, list) and len(t) == 2 and all(_is_int(v) for v in t)
+                and 0 <= t[0] < t[1]):
+            fail("'take' must be [start, stop] with 0 <= start < stop")
+        if 'colors' not in ref and full is not None and t[1] > full:
+            fail("'take' {} is outside the palette of {} colours".format(t, full))
+        if size is None:
+            size = t[1] - t[0] if full is not None else None
+    elif size is None:
+        size = full
+    if 'index' in ref:
+        i = ref['index']
+        if not (_is_int(i) and i >= 0) or (size is not None and i >= size):
+            fail("'index' {} is outside the palette".format(i))
+
+
+def validate_controls(controls, palette_file=None):
+    """Check controls against specs 001-004, raise ValueError naming the problem"""
+    source = _PaletteSource(palette_file)
     if not isinstance(controls, dict):
         raise ValueError('controls must be a json object')
     if controls.get('format') != CONTROLS_FORMAT:
@@ -324,14 +496,27 @@ def validate_controls(controls):
         func = entry['func']
         if func not in CONTROL_FUNCTIONS:
             raise ValueError("attribute '{}': unknown func '{}'".format(name, func))
-        _check_input(name, func, entry['input'])
+        inp = entry['input']
+        if isinstance(inp, list) and len(inp) == 1 and _is_ref(inp[0]):
+            where = "attribute '{}'".format(name)
+            if name not in COLOR_ATTRIBUTES:
+                raise ValueError(where + ': palette references only for fill and stroke')
+            if func not in ('random_choice', 'fifo_loop'):
+                raise ValueError(where + ': palette references need random_choice or fifo_loop')
+            _check_palette_ref(where, inp[0], source)
+        else:
+            _check_input(name, func, inp)
+            if name in COLOR_ATTRIBUTES:
+                bad = [v for v in _possible_values(entry) if not is_color(v)]
+                if bad:
+                    raise ValueError("attribute '{}': {} are not colours".format(name, bad))
     shape = attributes['shape']
     if shape['func'] not in ('random_choice', 'fifo_loop'):
         raise ValueError("attribute 'shape': func must be random_choice or fifo_loop")
     wrong = [v for v in shape['input'][0] if v not in FIGURES]
     if wrong:
         raise ValueError("attribute 'shape': unsupported shapes {}".format(wrong))
-    _check_canvas(controls.get('canvas', {}))
+    _check_canvas(controls.get('canvas', {}), source)
     provided = _check_structure(controls.get('structure', DEFAULT_STRUCTURE),
                                 set(shape['input'][0]))
     _check_figure_values(attributes, provided)
@@ -379,22 +564,81 @@ def _check_figure_values(attributes, provided=()):
                 raise ValueError("attribute '{}': {!r} is outside 0 ... 1".format(name, v))
 
 
-def load_controls(fname):
-    """Load and validate a controls file; choose a seed if there is none"""
+def load_controls(fname, palette_file=None):
+    """Load and validate a controls file; choose a seed if there is none;
+    resolve palette references (spec 004)"""
     controls = load_json(fname)
-    validate_controls(controls)
+    validate_controls(controls, palette_file)
     if 'seed' not in controls:
         controls['seed'] = random.SystemRandom().randrange(2**32)
+    return resolve_palettes(controls, palette_file)
+
+
+def _resolve_ref(ref, rng, source):
+    p = ref['palette']
+    if _is_int(p):
+        colors = source.get()[p]
+    elif p == 'random':
+        ref['chosen'], colors = random_palette(rng, source.get())
+    else:
+        colors = generate_palette(p['generate'], rng, p.get('steps', (1, 1, 1)))
+    if 'take' in ref:
+        start, stop = ref['take']
+        if stop > len(colors):
+            raise ValueError("palette reference: 'take' {} is outside palette of {} "
+                             "colours".format(ref['take'], len(colors)))
+        colors = colors[start:stop]
+    ref['colors'] = list(colors)
+
+
+def resolve_palettes(controls, palette_file=None):
+    """Copy of controls with every palette reference resolved to 'colors'
+    (and 'color' for the background). Resolved references stay as they are."""
+    controls = copy.deepcopy(controls)
+    source = _PaletteSource(palette_file)
+
+    def rng_for(where):
+        if 'seed' not in controls:
+            raise ValueError('seed: needed to resolve palette references')
+        return random.Random('{}:palette:{}'.format(controls['seed'], where))
+
+    for name in sorted(controls['attributes']):
+        inp = controls['attributes'][name]['input']
+        if len(inp) == 1 and _is_ref(inp[0]) and 'colors' not in inp[0]:
+            _resolve_ref(inp[0], rng_for(name), source)
+    bg_fill = controls.get('canvas', {}).get('background', {}).get('fill')
+    if _is_ref(bg_fill) and ('colors' not in bg_fill or 'color' not in bg_fill):
+        rng = rng_for('canvas.background.fill')
+        if 'colors' not in bg_fill:
+            _resolve_ref(bg_fill, rng, source)
+        colors = bg_fill['colors']
+        if 'index' in bg_fill:
+            if bg_fill['index'] >= len(colors):
+                raise ValueError("canvas.background.fill: 'index' is outside the palette")
+            bg_fill['color'] = colors[bg_fill['index']]
+        else:
+            bg_fill['color'] = rng.choice(colors)
     return controls
 
 
+def _entry_args(name, entry):
+    inp = entry['input']
+    if len(inp) == 1 and _is_ref(inp[0]):
+        if 'colors' not in inp[0]:
+            raise ValueError("attribute '{}': unresolved palette reference, "
+                             "use resolve_palettes".format(name))
+        return [inp[0]['colors']]
+    return inp
+
+
 def _attribute_value(name, entry, rng, fifo_state):
+    args = _entry_args(name, entry)
     if entry['func'] == 'fifo_loop':
-        values = entry['input'][0]
+        values = args[0]
         pos = fifo_state.get(name, 0)
         fifo_state[name] = pos + 1
         return values[pos % len(values)]
-    return RM_FUNCTION[entry['func']](*entry['input'], rng=rng)
+    return RM_FUNCTION[entry['func']](*args, rng=rng)
 
 
 def generate_figure(controls, rng, fifo_state=None):
@@ -415,6 +659,7 @@ def _choose_values(controls, rng, fifo_state, skip=()):
 
 def generate_figures(controls, count):
     """Return count figure values, reproducible from controls['seed']"""
+    controls = resolve_palettes(controls)
     rng = random.Random(controls['seed'])
     fifo_state = {}
     return [generate_figure(controls, rng, fifo_state) for _ in range(count)]
@@ -451,7 +696,7 @@ def _is_num(v):
     return _is_int(v) or isinstance(v, float)
 
 
-def _check_canvas(canvas):
+def _check_canvas(canvas, source=None):
     if not isinstance(canvas, dict):
         raise ValueError('canvas: must be an object')
     for key, v in canvas.items():
@@ -469,8 +714,12 @@ def _check_canvas(canvas):
             if not isinstance(v, dict):
                 raise ValueError('canvas.background: must be an object')
             for bkey, bv in v.items():
-                if bkey in BACKGROUND_TEXT:
-                    ok = isinstance(bv, str)
+                if bkey == 'fill' and _is_ref(bv):
+                    _check_palette_ref('canvas.background.fill', bv,
+                                       source or _PaletteSource(), background=True)
+                    ok = True
+                elif bkey in BACKGROUND_TEXT:
+                    ok = is_color(bv)
                 elif bkey in BACKGROUND_NUMBERS:
                     ok = _is_num(bv)
                 else:
@@ -530,6 +779,8 @@ def _canvas(controls):
     canvas.update(controls.get('canvas', {}))
     canvas['background'] = dict(CANVAS_DEFAULTS['background'],
                                 **controls.get('canvas', {}).get('background', {}))
+    if _is_ref(canvas['background']['fill']):
+        canvas['background']['fill'] = canvas['background']['fill']['color']
     return canvas
 
 
@@ -572,6 +823,7 @@ def _placements(structure, canvas, rng):
 
 def generate_picture(controls):
     """All figure values of the picture in drawing order (spec 003)"""
+    controls = resolve_palettes(controls)
     rng = random.Random(controls['seed'])
     structure = controls.get('structure', DEFAULT_STRUCTURE)
     skip = STRUCTURE_SETS[structure['type']]
@@ -601,6 +853,7 @@ def _svg(tag):
 
 def picture_to_svg(controls, figures, created=None):
     """The SVG document as string; created: timestamp for the copyright"""
+    controls = resolve_palettes(controls)
     canvas = _canvas(controls)
     w, h = canvas['width'], canvas['height']
     root = etree.Element(_svg('svg'), nsmap={None: SVG_NS}, attrib={
@@ -626,6 +879,7 @@ def picture_to_svg(controls, figures, created=None):
 
 
 def make_picture(controls, created=None):
+    controls = resolve_palettes(controls)
     return picture_to_svg(controls, generate_picture(controls), created)
 
 
@@ -640,7 +894,7 @@ def save_picture(svg, directory='svg', compressed=False):
     return fname
 
 
-def load_picture_controls(fname):
+def load_picture_controls(fname, palette_file=None):
     """Read the controls stored in a picture made by make_picture"""
     with open(fname, 'rb') as f:
         data = f.read()
@@ -651,5 +905,5 @@ def load_picture_controls(fname):
     if desc is None:
         raise ValueError('{}: no GenPic controls found'.format(fname))
     controls = json.loads(desc.text)
-    validate_controls(controls)
-    return controls
+    validate_controls(controls, palette_file)
+    return resolve_palettes(controls, palette_file)

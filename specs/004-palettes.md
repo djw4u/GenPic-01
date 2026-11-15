@@ -1,6 +1,6 @@
 # Spec 004 — Palettes
 
-Status: draft, not implemented
+Status: implemented
 Builds on: specs 001–003
 
 ## Purpose

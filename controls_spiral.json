@@ -42,16 +42,9 @@
     "fill": {
       "func": "random_choice",
       "input": [
-        [
-          "#9C81A1",
-          "#27C55C",
-          "#0D2CFD",
-          "#D08117",
-          "#EAC5B8",
-          "#681B45",
-          "#001B00",
-          "#F77073"
-        ]
+        {
+          "palette": "random"
+        }
       ]
     },
     "opacity": {
