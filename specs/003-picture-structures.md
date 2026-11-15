@@ -1,6 +1,6 @@
 # Spec 003 — Pictures and structures
 
-Status: draft, not implemented
+Status: implemented
 Builds on: spec 001 (controls, seeded random), spec 002 (figures)
 
 ## Purpose

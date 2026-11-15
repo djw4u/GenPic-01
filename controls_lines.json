@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "seed": 43,
+  "canvas": {
+    "width": 100,
+    "height": 100,
+    "copyright": "© d-j-w, Hamburg 2016"
+  },
+  "structure": {
+    "type": "lines",
+    "count": 2300,
+    "origins": 43,
+    "shuffle": true
+  },
+  "attributes": {
+    "shape": {
+      "func": "random_choice",
+      "input": [
+        [
+          "line"
+        ]
+      ]
+    },
+    "stroke": {
+      "func": "random_choice",
+      "input": [
+        [
+          "#9C81A1",
+          "#27C55C",
+          "#0D2CFD",
+          "#D08117",
+          "#EAC5B8",
+          "#681B45",
+          "#001B00",
+          "#F77073"
+        ]
+      ]
+    },
+    "stroke-opacity": {
+      "func": "random_choice",
+      "input": [
+        [
+          0.2,
+          0.4
+        ]
+      ]
+    },
+    "stroke-width": {
+      "func": "random_choice",
+      "input": [
+        [
+          0.05,
+          0.1,
+          0.2
+        ]
+      ]
+    },
+    "stroke-linecap": {
+      "func": "random_choice",
+      "input": [
+        [
+          "round"
+        ]
+      ]
+    }
+  }
+}

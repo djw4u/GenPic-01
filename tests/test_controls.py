@@ -11,7 +11,7 @@ from gp_basics import (load_controls, validate_controls, generate_figures, figur
                        generate_figure)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GRID = os.path.join(ROOT, 'controls_grid.json')
+GRID = os.path.join(ROOT, 'controls_random.json')   # has box attributes for single figures
 
 
 def write(tmp_path, data, name='c.json'):

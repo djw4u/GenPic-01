@@ -1,0 +1,128 @@
+{
+  "format": 1,
+  "seed": 96,
+  "canvas": {
+    "width": 100,
+    "height": 60,
+    "size": [
+      "20in",
+      "12in"
+    ],
+    "background": {
+      "fill": "#F0BE7C",
+      "opacity": 0.3,
+      "stroke": "#32A0A5",
+      "stroke-opacity": 0.3,
+      "stroke-width": 0.1
+    },
+    "copyright": "© d-j-w, Hamburg 2016"
+  },
+  "structure": {
+    "type": "random",
+    "count": 96
+  },
+  "attributes": {
+    "shape": {
+      "func": "random_choice",
+      "input": [
+        [
+          "polygon",
+          "circle",
+          "rect"
+        ]
+      ]
+    },
+    "x": {
+      "func": "random_randint",
+      "input": [
+        [
+          -20,
+          80
+        ]
+      ]
+    },
+    "y": {
+      "func": "random_randint",
+      "input": [
+        [
+          -20,
+          60
+        ]
+      ]
+    },
+    "width": {
+      "func": "random_randrange",
+      "input": [
+        [
+          3,
+          21,
+          5
+        ]
+      ]
+    },
+    "height": {
+      "func": "random_randrange",
+      "input": [
+        [
+          5,
+          34,
+          4
+        ]
+      ]
+    },
+    "fill": {
+      "func": "random_choice",
+      "input": [
+        [
+          "#9C81A1",
+          "#27C55C",
+          "#0D2CFD",
+          "#D08117",
+          "#EAC5B8",
+          "#681B45",
+          "#001B00",
+          "#F77073"
+        ]
+      ]
+    },
+    "stroke": {
+      "func": "random_choice",
+      "input": [
+        [
+          "#0D2CFD",
+          "#D08117",
+          "#EAC5B8"
+        ]
+      ]
+    },
+    "stroke-opacity": {
+      "func": "random_choice",
+      "input": [
+        [
+          0.2,
+          0.3,
+          1
+        ]
+      ]
+    },
+    "stroke-width": {
+      "func": "random_randint",
+      "input": [
+        [
+          1,
+          3
+        ]
+      ]
+    },
+    "transform": {
+      "func": "random_randrange",
+      "input": [
+        [
+          0,
+          361,
+          90
+        ]
+      ]
+    }
+  }
+}

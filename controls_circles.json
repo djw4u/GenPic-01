@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "seed": 12,
+  "canvas": {
+    "background": {
+      "fill": "#1E1E2A"
+    },
+    "copyright": "© d-j-w, Hamburg 2016"
+  },
+  "structure": {
+    "type": "circles",
+    "rings": 6,
+    "points_per_ring": 24,
+    "min_r": 6,
+    "max_r": 48
+  },
+  "attributes": {
+    "shape": {
+      "func": "random_choice",
+      "input": [
+        [
+          "circle",
+          "polygon"
+        ]
+      ]
+    },
+    "width": {
+      "func": "random_choice",
+      "input": [
+        [
+          3,
+          4,
+          5
+        ]
+      ]
+    },
+    "height": {
+      "func": "random_choice",
+      "input": [
+        [
+          3,
+          4,
+          5
+        ]
+      ]
+    },
+    "fill": {
+      "func": "fifo_loop",
+      "input": [
+        [
+          "#9C81A1",
+          "#27C55C",
+          "#0D2CFD",
+          "#D08117",
+          "#EAC5B8",
+          "#681B45",
+          "#001B00",
+          "#F77073"
+        ]
+      ]
+    },
+    "opacity": {
+      "func": "random_choice",
+      "input": [
+        [
+          0.7,
+          0.9
+        ]
+      ]
+    }
+  }
+}

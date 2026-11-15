@@ -4,12 +4,9 @@ import json
 import os
 import random
 from datetime import datetime
-from itertools import product
 from math import sin, cos, pi
 from random import randint, choice
 
-import jinja2
-import numpy as np
 from lxml import etree
 
 # directory of this module; data files like the color palettes live here
@@ -20,44 +17,6 @@ MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 ##########################################################
 # supported figures
 FIGURES = ('rect', 'circle', 'polygon', 'line')
-
-#  attributes about the picture
-#!!! PICTURE_ATTRIBS = ('nr_of_figures', 'pic_struct', 'figure')
-#!!! KEINE GRID RANDOM CIRCLE UND SPIRAL STRUKTUREN IMPLEMNTIERT
-
-# special attributes for different figures which position the SVG elements 
-LINE_ATTRIBS =  ('x1', 'x2', 'y1', 'y2')
-FIGURE_ATTRIBS = ('x', 'y', 'height', 'width')
-
-# supported SVG 'style' attributes for figures
-SVG_ATTRIBS = ('fill', 'opacity', 'stroke',
-               'stroke-opacity', 'stroke-width', 'stroke-linecap')
-
-# define the SVG pictures size, background the basic SVG jinja2 template   
-PIC_ATTRIBS = {'svg_width':'21in', 'svg_height':'21in',
-        'w_points':'100', 'h_points':'100',
-        'fill':'white', 'opacity':'1.',
-        'stroke':'goldenrod',
-        'stroke_opacity':'.7', 'stroke_width':'.5'}
-
-# The basic jinja2 template to generate the SVG picture
-jinja2_template ="""<?xml version="1.0" standalone="no"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink/" 
-    width="{{svg_width}}" height="{{svg_height}}"
-viewBox="0 0 {{w_points}} {{h_points}}" version="1.2">
-
-  <desc>Picture by J. Wendt</desc>
-  <!-- START Generator PARAMETERS in Json -->
-  <desc>{{gen_params}}</desc>
-  <!-- END Generator PARAMETERS in Json -->
-
-  <!-- Show outline of canvas using 'rect' element -->
-  <rect id="bg-00" x="0" y="0" width="{{w_points}}" height="{{h_points}}" fill="{{fill}}"
-    opacity="{{opacity}}"
-  stroke="{{stroke}}" stroke-opacity="{{stroke_opacity}}" stroke-width="{{stroke_width}}"/>
-
-</svg>
-"""
 
 #--------------------------file function------------------------------#
 def timestamp():
@@ -121,17 +80,6 @@ def zip_data(string):
 def unzip(data):
     return  gzip.decompress(data).decode("utf-8")
 
-#---------------------------Geometric functions---------------------------#
-def create_triangle(x1,y1, l):
-    """Create an isosceles triangle"""
-    x2 = x1 + l
-    y2 = y1
-    x3 = x1 + l/2.
-    y3 = y1 + l * sin(pi/3)
-    sx = x1 + l/2.
-    sy = y1 + l * sin(pi/3) / 2.
-    return (x1, y1, x2, y2, x3, y3, sx, sy)
-
 #-----------------------coordinate functions------------------------------#
 def new_0_coord(pos, new_0 =(40., 55.)):
     """Transform a pos to a cartesian coordinate system with new_0 as zero point"""
@@ -175,25 +123,6 @@ def circles(nr_of_cir, min_r, max_r, nr_of_points):
         points += circle_points( min_r + s * dr, nr_of_points)
     return points
 
-#---------------------------------------------------------------------------#
-def create_grid(y_steps, x_steps, y_start=0.0, y_end=100.0, x_start=0.0, x_end=100.0):
-    """Create a grid to tile a picture with rectangles
-    Input:
-    x_steps: Number of tiles in the row
-    y_steps: Number of tiles in the columns
-    ?_start, ?_end: Optinal start and end points for tiling
-    Output:
-    l: the tiling grid wit upper left tiling start points
-    width, height: the width and height of one tile """
-
-    x = np.linspace(x_start, x_end, x_steps +1)
-    y = np.linspace(y_start, y_end, y_steps + 1)
-    l = [(round(e[0], 3), round(e[1], 3)) for e in  product(x[:-1], y[:-1])]
-    width = (x_end - x_start) / x_steps
-    height = (y_end - y_start) / y_steps
-    return l, width, height
-
-
 def get_random_border_point(start_x=0, end_x=100, start_y=0, end_y=100):
     """return a Point which lays on the border of the picture
     Used to create parallel lines"""
@@ -206,19 +135,6 @@ def get_random_border_point(start_x=0, end_x=100, start_y=0, end_y=100):
         fixed_num = choice((start_y, end_y))
         var = randint(start_x, end_x)
         return(var, fixed_num)
-
-
-#-------------------------- FUNCTIONS -------------------#
-# functions to create attributte values are callable by dict keys 
-def fifo_func(values):
-    return values.pop(0)
-
-
-def svg_rotate(x, y, w, h,  values=('rc', ((0,90), ))):
-        r = RM_FUNCTION[values[0]](*values[1])
-        xc = x + 0.5 * w
-        yc = y + 0.5 * h
-        return 'rotate(' + ', '.join((str(r), str(xc), str(yc))) + ')'
 
 
 # manage colors
@@ -260,16 +176,9 @@ def fifo_loop(seq):
     return result
 
 
-# functions are callable by dict keys
-# short keys: tuple params of SVGPicture / Figure, e.g. ('ri', [10, 25])
-# long keys:  json controls of generate_figure,
-#             e.g. {"func": "random_randint", "input": [[10, 25]]}
-RM_FUNCTION = {'ri': random.randint,
-               'rr': random.randrange,
-               'rc': random.choice,
-#              'ro': svg_rotate,
-               'ar': fifo_func,
-               'random_randint': random_randint,
+# functions of the json controls, callable by their names
+#   e.g. {"func": "random_randint", "input": [[10, 25]]}
+RM_FUNCTION = {'random_randint': random_randint,
                'random_randrange': random_randrange,
                'random_choice': random_choice,
                'random_sample': random_sample,
@@ -280,21 +189,6 @@ def get_palette(palette_id):
     palettes = load_json(os.path.join(MODULE_DIR, 'color-palettes.json'))
     return palettes[str(palette_id)]
 
-
-
-#--------------- figures from json controls (string based) ---------------#
-def get_grid(rows, cols, start_r=0, stop_r=100, start_c=0, stop_c=100):
-    height = (stop_r - start_r) / rows
-    width  = (stop_c - start_c) / cols
-    grid = list(zip(*[[round(height * i, 2), round(width * j, 2)]
-                for i in range(rows) for j in range(cols)]))
-    return (grid[0], grid[1], round(height), round(width))
-
-
-def transform_rotate(x, y, w, h, angle=0):
-    xc = x + 0.5 * w
-    yc = y + 0.5 * h
-    return 'rotate(' + ', '.join((str(angle), str(xc), str(yc))) + ')'
 
 
 #--------------------- figure geometry (spec 002) ----------------------#
@@ -437,7 +331,10 @@ def validate_controls(controls):
     wrong = [v for v in shape['input'][0] if v not in FIGURES]
     if wrong:
         raise ValueError("attribute 'shape': unsupported shapes {}".format(wrong))
-    _check_figure_values(attributes)
+    _check_canvas(controls.get('canvas', {}))
+    provided = _check_structure(controls.get('structure', DEFAULT_STRUCTURE),
+                                set(shape['input'][0]))
+    _check_figure_values(attributes, provided)
 
 
 NUMBER_ATTRIBUTES = ('x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height',
@@ -457,8 +354,9 @@ def _possible_values(entry):
     return [list(args[0])]          # random_sample produces a list
 
 
-def _check_figure_values(attributes):
-    """Spec 002 checks: needed geometry present, numbers in range"""
+def _check_figure_values(attributes, provided=()):
+    """Spec 002 checks: needed geometry present, numbers in range.
+    provided: attributes set by the structure (spec 003)"""
     shapes = set(attributes['shape']['input'][0])
     needed = []
     if shapes & {'rect', 'circle', 'polygon'}:
@@ -466,7 +364,7 @@ def _check_figure_values(attributes):
     if 'line' in shapes:
         needed += LINE_POINTS
     for name in needed:
-        if name not in attributes:
+        if name not in attributes and name not in provided:
             raise ValueError("attribute '{}': required for shapes {}".format(
                 name, sorted(shapes)))
     for name in NUMBER_ATTRIBUTES:
@@ -505,10 +403,14 @@ def generate_figure(controls, rng, fifo_state=None):
     the caller across figures, the controls are never changed)"""
     if fifo_state is None:
         fifo_state = {}
+    return build_figure(_choose_values(controls, rng, fifo_state))
+
+
+def _choose_values(controls, rng, fifo_state, skip=()):
+    """One figure's values; attributes in skip are set by the structure"""
     attributes = controls['attributes']
-    values = {k: _attribute_value(k, attributes[k], rng, fifo_state)
-              for k in sorted(attributes)}
-    return build_figure(values)
+    return {k: _attribute_value(k, attributes[k], rng, fifo_state)
+            for k in sorted(attributes) if k not in skip}
 
 
 def generate_figures(controls, count):
@@ -518,168 +420,236 @@ def generate_figures(controls, count):
     return [generate_figure(controls, rng, fifo_state) for _ in range(count)]
 
 
-# algorithms to mutate and combine pictures (not implemented yet)
-def pic_merger(list_of_pics_figurelists):
-    """Add and sort figures of  different pictures"""
-    pass
+#------------------------ pictures (spec 003) ---------------------------#
+SVG_NS = 'http://www.w3.org/2000/svg'
+CONTROLS_DESC_ID = 'genpic-controls'
+
+CANVAS_DEFAULTS = {'width': 100, 'height': 100, 'size': ['21in', '21in'],
+                   'background': {'fill': 'white', 'opacity': 1,
+                                  'stroke': 'goldenrod', 'stroke-opacity': 0.7,
+                                  'stroke-width': 0.5}}
+BACKGROUND_TEXT = ('fill', 'stroke')
+BACKGROUND_NUMBERS = ('opacity', 'stroke-opacity', 'stroke-width')
+
+DEFAULT_STRUCTURE = {'type': 'random', 'count': 50}
+# per structure type: required keys, optional keys
+STRUCTURE_KEYS = {
+    'random':  ((), ('count',)),
+    'grid':    (('rows', 'columns'), ('area',)),
+    'spiral':  (('count', 'rotations', 'length'), ('centre',)),
+    'circles': (('rings', 'points_per_ring', 'min_r', 'max_r'), ('centre',)),
+    'lines':   (('count', 'origins'), ('origin_area', 'target_area')),
+}
+COUNT_KEYS = ('count', 'rows', 'columns', 'rings', 'points_per_ring', 'origins')
+AREA_KEYS = ('area', 'origin_area', 'target_area')
+# figure attributes each structure sets ('x', 'y' via the box centre)
+STRUCTURE_SETS = {'random': (), 'grid': BOX_ATTRIBUTES, 'spiral': ('x', 'y'),
+                  'circles': ('x', 'y'), 'lines': LINE_POINTS}
 
 
-def pic_shuffle(list_of_pics_figurelists):
-    pass
+def _is_num(v):
+    return _is_int(v) or isinstance(v, float)
 
 
-class Figure(object):
-    """ Figure creates SVG elements for the picture like rectangle, circle, triangle or lines """
-
-    def __init__(self, figure, params):
-        self.figure = figure
-        if self.figure == 'line':
-            self.mandatory_attribs = LINE_ATTRIBS
+def _check_canvas(canvas):
+    if not isinstance(canvas, dict):
+        raise ValueError('canvas: must be an object')
+    for key, v in canvas.items():
+        if key in ('width', 'height'):
+            if not _is_num(v) or v <= 0:
+                raise ValueError('canvas.{}: must be a positive number'.format(key))
+        elif key == 'size':
+            if not (isinstance(v, list) and len(v) == 2
+                    and all(isinstance(e, str) for e in v)):
+                raise ValueError('canvas.size: must be two strings, e.g. ["21in", "21in"]')
+        elif key == 'copyright':
+            if not isinstance(v, str):
+                raise ValueError('canvas.copyright: must be a string')
+        elif key == 'background':
+            if not isinstance(v, dict):
+                raise ValueError('canvas.background: must be an object')
+            for bkey, bv in v.items():
+                if bkey in BACKGROUND_TEXT:
+                    ok = isinstance(bv, str)
+                elif bkey in BACKGROUND_NUMBERS:
+                    ok = _is_num(bv)
+                else:
+                    raise ValueError('canvas.background.{}: unknown key'.format(bkey))
+                if not ok:
+                    raise ValueError('canvas.background.{}: wrong type'.format(bkey))
         else:
-            self.mandatory_attribs = FIGURE_ATTRIBS
-        self.params = params
-        self.attribs = {}
-        self.checked = self.set_and_check_mandatory_attributes()
-        self.set_attributes()
-
-    def set_and_check_mandatory_attributes(self):
-        if not self.figure in FIGURES:
-            return False
-        ok = True
-        for attr in self.mandatory_attribs:
-            if not attr in self.params:
-                ok = False
-                print (self.figure, attr, ':\tnot defined.')
-                break
-        return ok
-
-    def set_attributes(self):
-        """The random/algorithm based SVG attributes creation is done here"""
-        for attr in self.params:
-            if (attr in self.mandatory_attribs) or (attr in SVG_ATTRIBS):
-                v = self.params[attr]
-                self.attribs[attr] = RM_FUNCTION[v[0]](*v[1])
-        if 'transform' in self.params and not self.figure == 'line':
-            self.attribs['transform'] = svg_rotate(\
-                *[self.attribs[k] for k in ('x','y','width','height')],
-                values = self.params['transform'])
-
-    def attribs_to_string(self):
-        return {k: str(v) for k, v in self.attribs.items()}
+            raise ValueError('canvas.{}: unknown key'.format(key))
 
 
-class SVGPicture(object):
-    """SVGPicture creates the SVG Picture. Iz is the hull for the figures created
-by the class Figure"""
-
-    def __init__(self, params, pic_attribs=PIC_ATTRIBS):
-        self.pic_attribs = dict(pic_attribs)
-        self.params = params
-        self.create_picture()
-
-
-    def set_svg_root(self, template_id=4):
-        #load the SVG-template to jinja2
-        template = jinja2.Template(jinja2_template)
-        self.pic_attribs['gen_params'] = self.params_to_json()
-        svg_base = template.render(self.pic_attribs)
-        # Create a basic SVG/XML root
-        self.root = etree.fromstring(svg_base)
-
-
-    def create_picture(self):
-        self.set_svg_root()
-        #for fig in self.params["figures"]:
-        for i in range(self.params["nr_of_figures"]):
-            f = self.params['figures']
-            figure = RM_FUNCTION[f[0]](*f[1])
-            self.root.append(etree.Element(figure,
-                    attrib= Figure(figure, self.params).attribs_to_string()))
-        self.fit_svg_circles()
-        self.fit_svg_polygons()
-
-
-    def fit_svg_circles(self):
-        elem_circles = self.root.findall('circle')
-        for e in elem_circles:
-            if 'height' not in e.attrib: continue   # already fitted
-            e.attrib['r'] = "{:0.2f}".format(max(float(e.attrib['height']),
-                                                 float(e.attrib['width'])) / 2)
-            e.attrib['cx'] = "{:0.2f}".format(float(e.attrib['x']) + float(e.attrib['r']))
-            e.attrib['cy'] = "{:0.2f}".format(float(e.attrib['y']) + float(e.attrib['r']))
-            etree.strip_attributes(e, 'x', 'y', 'width', 'height', 'transform')
+def _check_structure(structure, shapes):
+    """Check the structure, return the figure attributes it sets"""
+    if not isinstance(structure, dict):
+        raise ValueError('structure: must be an object')
+    kind = structure.get('type')
+    if kind not in STRUCTURE_KEYS:
+        raise ValueError('structure.type: must be one of {}'.format(sorted(STRUCTURE_KEYS)))
+    required, optional = STRUCTURE_KEYS[kind]
+    for key in structure:
+        if key not in required + optional + ('type', 'shuffle'):
+            raise ValueError('structure.{}: unknown key for type {}'.format(key, kind))
+    for key in required:
+        if key not in structure:
+            raise ValueError('structure.{}: required for type {}'.format(key, kind))
+    for key, v in structure.items():
+        if key in COUNT_KEYS and not (_is_int(v) and v > 0):
+            raise ValueError('structure.{}: must be a positive integer'.format(key))
+        if key in AREA_KEYS and not (isinstance(v, list) and len(v) == 4
+                                     and all(_is_num(e) for e in v)
+                                     and v[0] < v[2] and v[1] < v[3]):
+            raise ValueError('structure.{}: must be [x_min, y_min, x_max, y_max]'
+                             ' with min < max'.format(key))
+        if key == 'centre' and not (isinstance(v, list) and len(v) == 2
+                                    and all(_is_num(e) for e in v)):
+            raise ValueError('structure.centre: must be [x, y]')
+        if key in ('rotations', 'length') and not (_is_num(v) and v > 0):
+            raise ValueError('structure.{}: must be a positive number'.format(key))
+        if key in ('min_r', 'max_r') and not (_is_num(v) and v >= 0):
+            raise ValueError('structure.{}: must be a number >= 0'.format(key))
+        if key == 'shuffle' and not isinstance(v, bool):
+            raise ValueError('structure.shuffle: must be true or false')
+    if kind == 'circles' and structure['min_r'] > structure['max_r']:
+        raise ValueError('structure.min_r: must not be larger than max_r')
+    if kind == 'lines' and shapes != {'line'}:
+        raise ValueError("structure lines: shape must produce only 'line'")
+    return STRUCTURE_SETS[kind]
 
 
-    def fit_svg_polygons(self):
-        elem_polygons = self.root.findall('polygon')
-        for e in elem_polygons:
-            if 'height' not in e.attrib: continue   # already fitted
-            e.attrib['width'] = e.attrib['height']
-            t = create_triangle(float(e.attrib['x']), float(e.attrib['y']) ,
-                                max(float(e.attrib['height']), float(e.attrib['width'])))
-            e.attrib['points'] = "{:0.2f},{:0.2f} {:0.2f},{:0.2f} {:0.2f},{:0.2f}".\
-            format(*t[:-2])
-            etree.strip_attributes(e, 'x', 'y', 'width', 'height')
+def _clean(v):
+    """Round a computed coordinate to 2 decimals, int when whole"""
+    v = round(float(v), 2)
+    return int(v) if v.is_integer() else v
 
 
-    def add_id_to_svg_elems(self):
-        def idplus1_func(a):
-            return a + 1
-        # only the generated figures; the background rect keeps its own id
-        c = [e for e in self.root if e.tag in FIGURES]
-        self.add_tag_to_svg_elems('id', idplus1_func, c)
+def _canvas(controls):
+    canvas = dict(CANVAS_DEFAULTS)
+    canvas.update(controls.get('canvas', {}))
+    canvas['background'] = dict(CANVAS_DEFAULTS['background'],
+                                **controls.get('canvas', {}).get('background', {}))
+    return canvas
 
 
-    def add_figures(self, figures):
-        for fig in figures:
-            self.root.append(etree.Element(fig,
-                    attrib= Figure(fig, self.params).attribs_to_string()))
-        self.fit_svg_circles()
-        self.fit_svg_polygons()
+def _random_point(area, rng):
+    return (_clean(rng.uniform(area[0], area[2])),
+            _clean(rng.uniform(area[1], area[3])))
 
 
-    def add_tag_to_svg_elems(self, tag, valfunc, elements):
-        for i, e in enumerate(elements):
-            e.attrib[tag] = str(valfunc(i))
+def _placements(structure, canvas, rng):
+    """One dict per figure with the values the structure sets"""
+    kind = structure['type']
+    whole = [0, 0, canvas['width'], canvas['height']]
+    centre = structure.get('centre', [canvas['width'] / 2, canvas['height'] / 2])
+    if kind == 'random':
+        return [{} for _ in range(structure.get('count', DEFAULT_STRUCTURE['count']))]
+    if kind == 'grid':
+        x0, y0, x1, y1 = structure.get('area', whole)
+        rows, cols = structure['rows'], structure['columns']
+        w, h = (x1 - x0) / cols, (y1 - y0) / rows
+        return [{'x': _clean(x0 + c * w), 'y': _clean(y0 + r * h),
+                 'width': _clean(w), 'height': _clean(h)}
+                for r in range(rows) for c in range(cols)]
+    if kind == 'spiral':
+        points = spiral_points(structure['rotations'], structure['length'],
+                               structure['count'])
+    elif kind == 'circles':
+        points = circles(structure['rings'], structure['min_r'],
+                         structure['max_r'], structure['points_per_ring'])
+    else:   # lines
+        origins = [_random_point(structure.get('origin_area', whole), rng)
+                   for _ in range(structure['origins'])]
+        target_area = structure.get('target_area', whole)
+        result = []
+        for _ in range(structure['count']):
+            (x1, y1), (x2, y2) = rng.choice(origins), _random_point(target_area, rng)
+            result.append({'x1': x1, 'y1': y1, 'x2': x2, 'y2': y2})
+        return result
+    return [{'centre': (centre[0] + px, centre[1] + py)} for px, py in points]
 
 
-    def copyright_to_xml(self):
-        # append a copyriht information to the SVG output. Set x,y position etc.. 
-        copyright = etree.SubElement(self.root, "text")
-        copyright.text = "© d-j-w, Hamburg 2016 - " + timestamp()
-        copyright.attrib['x'] = "1"
-        copyright.attrib['y'] = "99"
-        copyright.attrib['fill'] = "silver"
-        copyright.attrib['style'] = "font-size:0.5mm"
+def generate_picture(controls):
+    """All figure values of the picture in drawing order (spec 003)"""
+    rng = random.Random(controls['seed'])
+    structure = controls.get('structure', DEFAULT_STRUCTURE)
+    skip = STRUCTURE_SETS[structure['type']]
+    placements = _placements(structure, _canvas(controls), rng)
+    fifo_state = {}
+    figures = []
+    for place in placements:
+        values = _choose_values(controls, rng, fifo_state, skip)
+        place = dict(place)
+        if 'centre' in place:
+            cx, cy = place.pop('centre')
+            place['x'] = _clean(cx - values['width'] / 2)
+            place['y'] = _clean(cy - values['height'] / 2)
+        values.update(place)
+        figures.append(build_figure(values))
+    if structure.get('shuffle'):
+        rng.shuffle(figures)
+    if 'id' not in controls['attributes']:
+        for i, f in enumerate(figures, 1):
+            f['attrs']['id'] = 'f{}'.format(i)
+    return figures
 
 
-    def xml_to_string(self):
-        # convert the SVG/XML root to a string  
-        return '<?xml version="1.0" standalone="no"?>\n' + \
-            etree.tostring(self.root).decode('utf-8').replace('><', '>\n<')
+def _svg(tag):
+    return '{%s}%s' % (SVG_NS, tag)
 
 
-    def params_to_json(self):
-        # This has to be done  if the params changed BEFORE THE IMAGE IS STORED
-        const_attrs = {}
-        const_attrs['params'] = {k:v for k,v in self.params.items() if
-                               not (isinstance(v, (tuple, list)) and len(v) > 0
-                                    and v[0] == 'ar')}
-        return json.dumps(const_attrs, separators=(',', ':'))
+def picture_to_svg(controls, figures, created=None):
+    """The SVG document as string; created: timestamp for the copyright"""
+    canvas = _canvas(controls)
+    w, h = canvas['width'], canvas['height']
+    root = etree.Element(_svg('svg'), nsmap={None: SVG_NS}, attrib={
+        'width': canvas['size'][0], 'height': canvas['size'][1],
+        'viewBox': '0 0 {} {}'.format(w, h), 'version': '1.1'})
+    etree.SubElement(root, _svg('desc')).text = 'Picture by J. Wendt'
+    desc = etree.SubElement(root, _svg('desc'), id=CONTROLS_DESC_ID)
+    desc.text = json.dumps(controls, sort_keys=True, ensure_ascii=False,
+                           separators=(',', ':'))
+    bg = {'id': 'bg', 'x': '0', 'y': '0', 'width': str(w), 'height': str(h)}
+    bg.update({k: str(v) for k, v in sorted(canvas['background'].items())})
+    etree.SubElement(root, _svg('rect'), attrib=bg)
+    for f in figures:
+        etree.SubElement(root, _svg(f['tag']),
+                         attrib={k: f['attrs'][k] for k in sorted(f['attrs'])})
+    if canvas.get('copyright'):
+        text = etree.SubElement(root, _svg('text'), attrib={
+            'x': '1', 'y': fmt_num(h - 1), 'fill': 'silver',
+            'style': 'font-size:0.5mm'})
+        text.text = '{} - {}'.format(canvas['copyright'], created or timestamp())
+    return etree.tostring(root, xml_declaration=True, encoding='UTF-8',
+                          pretty_print=True).decode('utf-8')
 
 
-    def to_file(self, directory='svg', zip=True):
-        #store image into a file and return the file name
-        root = os.path.join(os.getcwd(), directory)
-        os.makedirs(root, exist_ok=True)
-        fname = os.path.join(root, 'pic-' + timestamp())
-        if zip:
-            fname += '.svgz'
-            with open(fname, 'wb') as f:
-                f.write(zip_data(self.xml_to_string()))
-        else:
-            fname += '.svg'
-            with open(fname, 'wt') as f:
-                f.write(self.xml_to_string())
-        print(fname)
-        return fname
+def make_picture(controls, created=None):
+    return picture_to_svg(controls, generate_picture(controls), created)
+
+
+def save_picture(svg, directory='svg', compressed=False):
+    """Write pic-<timestamp>.svg or .svgz, return the file name"""
+    os.makedirs(directory, exist_ok=True)
+    fname = os.path.join(directory, 'pic-' + timestamp()
+                         + ('.svgz' if compressed else '.svg'))
+    data = svg.encode('utf-8')
+    with open(fname, 'wb') as f:
+        f.write(gzip.compress(data) if compressed else data)
+    return fname
+
+
+def load_picture_controls(fname):
+    """Read the controls stored in a picture made by make_picture"""
+    with open(fname, 'rb') as f:
+        data = f.read()
+    if data[:2] == b'\x1f\x8b':
+        data = gzip.decompress(data)
+    root = etree.fromstring(data)
+    desc = root.find('{%s}desc[@id="%s"]' % (SVG_NS, CONTROLS_DESC_ID))
+    if desc is None:
+        raise ValueError('{}: no GenPic controls found'.format(fname))
+    controls = json.loads(desc.text)
+    validate_controls(controls)
+    return controls

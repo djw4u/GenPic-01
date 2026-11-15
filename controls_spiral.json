@@ -1,0 +1,93 @@
+{
+  "format": 1,
+  "seed": 3,
+  "canvas": {
+    "copyright": "© d-j-w, Hamburg 2016"
+  },
+  "structure": {
+    "type": "spiral",
+    "count": 150,
+    "rotations": 4,
+    "length": 48
+  },
+  "attributes": {
+    "shape": {
+      "func": "random_choice",
+      "input": [
+        [
+          "circle",
+          "rect",
+          "polygon"
+        ]
+      ]
+    },
+    "width": {
+      "func": "random_randint",
+      "input": [
+        [
+          2,
+          7
+        ]
+      ]
+    },
+    "height": {
+      "func": "random_randint",
+      "input": [
+        [
+          2,
+          7
+        ]
+      ]
+    },
+    "fill": {
+      "func": "random_choice",
+      "input": [
+        [
+          "#9C81A1",
+          "#27C55C",
+          "#0D2CFD",
+          "#D08117",
+          "#EAC5B8",
+          "#681B45",
+          "#001B00",
+          "#F77073"
+        ]
+      ]
+    },
+    "opacity": {
+      "func": "random_choice",
+      "input": [
+        [
+          0.6,
+          0.8,
+          1
+        ]
+      ]
+    },
+    "stroke": {
+      "func": "random_choice",
+      "input": [
+        [
+          "#ABBDC8"
+        ]
+      ]
+    },
+    "stroke-width": {
+      "func": "random_choice",
+      "input": [
+        [
+          0.2
+        ]
+      ]
+    },
+    "transform": {
+      "func": "random_choice",
+      "input": [
+        [
+          0,
+          45
+        ]
+      ]
+    }
+  }
+}
