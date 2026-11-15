@@ -1,6 +1,6 @@
 # Spec 001 — Controls format and seeded random
 
-Status: draft, not implemented
+Status: implemented
 
 ## Purpose
 

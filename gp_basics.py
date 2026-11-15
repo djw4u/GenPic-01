@@ -236,20 +236,21 @@ def rgb2svg(r, g, b):
 
 # algorithms to generate attributes for json controls. Each takes ONE list
 # as input, so that the controls are plain json: {"func": ..., "input": [...]}
-def random_choice(values):
-    return random.choice(values)
+# rng: a random.Random object; the global random module is only the fallback
+def random_choice(values, rng=random):
+    return rng.choice(values)
 
 
-def random_randint(values):
-    return random.randint(*values)
+def random_randint(values, rng=random):
+    return rng.randint(*values)
 
 
-def random_randrange(values):
-    return random.randrange(*values)
+def random_randrange(values, rng=random):
+    return rng.randrange(*values)
 
 
-def random_sample(values):
-    return random.sample(*values)
+def random_sample(values, rng=random):
+    return rng.sample(*values)
 
 
 def fifo_loop(seq):
@@ -333,12 +334,108 @@ def streamline_attribs(element):
         if k not in allowed: del element[k]
 
 
-def generate_figure(controls, xmlplus=''):
-    """Create one SVG element as string from json controls of the form
-    {attribute: {"func": key of RM_FUNCTION, "input": [arguments]}}"""
+#----------------------- json controls (spec 001) -----------------------#
+CONTROLS_FORMAT = 1
+CONTROL_FUNCTIONS = ('random_choice', 'random_randint', 'random_randrange',
+                     'random_sample', 'fifo_loop')
+CONTROL_ATTRIBUTES = ('shape', 'id', 'stroke', 'stroke-opacity', 'stroke-width',
+                      'x', 'y', 'width', 'height', 'transform',
+                      'x1', 'x2', 'y1', 'y2', 'stroke-linecap',
+                      'fill', 'opacity')
+
+
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _check_input(name, func, inp):
+    """Raise ValueError if inp does not fit func. name is the attribute."""
+    def fail(msg):
+        raise ValueError("attribute '{}': {} {}".format(name, func, msg))
+
+    if not (isinstance(inp, list) and len(inp) == 1 and isinstance(inp[0], list)):
+        fail('input must be a list holding one list, e.g. [[1, 2]]')
+    args = inp[0]
+    if func in ('random_choice', 'fifo_loop'):
+        if not args:
+            fail('needs at least one value')
+    elif func == 'random_randint':
+        if len(args) != 2 or not all(_is_int(a) for a in args):
+            fail('needs exactly two integers [a, b]')
+        if args[0] > args[1]:
+            fail('needs a <= b')
+    elif func == 'random_randrange':
+        if not 1 <= len(args) <= 3 or not all(_is_int(a) for a in args):
+            fail('needs one to three integers [start, stop, step]')
+        try:
+            range(*args)[0]
+        except (IndexError, ValueError):
+            fail('range is empty')
+    elif func == 'random_sample':
+        if (len(args) != 2 or not isinstance(args[0], list)
+                or not _is_int(args[1]) or not 0 <= args[1] <= len(args[0])):
+            fail('needs [[population], k] with 0 <= k <= len(population)')
+
+
+def validate_controls(controls):
+    """Check controls against spec 001, raise ValueError naming the problem"""
+    if not isinstance(controls, dict):
+        raise ValueError('controls must be a json object')
+    if controls.get('format') != CONTROLS_FORMAT:
+        raise ValueError("format: must be {}".format(CONTROLS_FORMAT))
+    if 'seed' in controls and not _is_int(controls['seed']):
+        raise ValueError('seed: must be an integer')
+    attributes = controls.get('attributes')
+    if not isinstance(attributes, dict):
+        raise ValueError('attributes: missing or not an object')
+    if 'shape' not in attributes:
+        raise ValueError("attributes: 'shape' is required")
+    for name, entry in attributes.items():
+        if name not in CONTROL_ATTRIBUTES:
+            raise ValueError("attribute '{}': unknown attribute".format(name))
+        if not isinstance(entry, dict) or set(entry) != {'func', 'input'}:
+            raise ValueError("attribute '{}': needs exactly the keys "
+                             "'func' and 'input'".format(name))
+        func = entry['func']
+        if func not in CONTROL_FUNCTIONS:
+            raise ValueError("attribute '{}': unknown func '{}'".format(name, func))
+        _check_input(name, func, entry['input'])
+    shape = attributes['shape']
+    if shape['func'] not in ('random_choice', 'fifo_loop'):
+        raise ValueError("attribute 'shape': func must be random_choice or fifo_loop")
+    wrong = [v for v in shape['input'][0] if v not in FIGURES]
+    if wrong:
+        raise ValueError("attribute 'shape': unsupported shapes {}".format(wrong))
+
+
+def load_controls(fname):
+    """Load and validate a controls file; choose a seed if there is none"""
+    controls = load_json(fname)
+    validate_controls(controls)
+    if 'seed' not in controls:
+        controls['seed'] = random.SystemRandom().randrange(2**32)
+    return controls
+
+
+def _attribute_value(name, entry, rng, fifo_state):
+    if entry['func'] == 'fifo_loop':
+        values = entry['input'][0]
+        pos = fifo_state.get(name, 0)
+        fifo_state[name] = pos + 1
+        return values[pos % len(values)]
+    return RM_FUNCTION[entry['func']](*entry['input'], rng=rng)
+
+
+def generate_figure(controls, rng, xmlplus='', fifo_state=None):
+    """Create one SVG element as string from validated controls.
+    rng: random.Random; fifo_state: dict of fifo_loop positions (kept by
+    the caller across figures, the controls are never changed)"""
+    if fifo_state is None:
+        fifo_state = {}
+    attributes = controls['attributes']
     figure = {}
-    for k, algorithm in controls.items():
-        figure[k] = RM_FUNCTION[algorithm['func']](*algorithm['input'])
+    for k in sorted(attributes):
+        figure[k] = _attribute_value(k, attributes[k], rng, fifo_state)
     angle = figure.pop('transform', 0)
     if angle and figure['shape'] in ('rect', 'polygon'):
         figure['transform'] = transform_rotate(*[figure[k]
@@ -353,6 +450,14 @@ def generate_figure(controls, xmlplus=''):
             attrs.append(s.format(k, v))
     attrs.sort()
     return '<{} '.format(figure['shape']) + ' '.join(attrs) + ' ' + xmlplus + '/>'
+
+
+def generate_figures(controls, count, xmlplus=''):
+    """Return count figure strings, reproducible from controls['seed']"""
+    rng = random.Random(controls['seed'])
+    fifo_state = {}
+    return [generate_figure(controls, rng, xmlplus, fifo_state)
+            for _ in range(count)]
 
 
 # algorithms to mutate and combine pictures (not implemented yet)
