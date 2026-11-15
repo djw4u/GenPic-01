@@ -1,0 +1,234 @@
+# GenPic Manual
+
+GenPic makes SVG pictures from a **controls file**: a JSON file that says
+which shapes to draw, where to put them, and which colours to use. Random
+choices come from a seed, so the same controls always give the same
+picture, and every saved picture carries its controls so it can be made
+again.
+
+## Setup
+
+GenPic needs Python 3.15 and [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv sync                  # creates .venv with lxml, jupyter and pytest
+uv run pytest            # runs the tests
+uv run jupyter lab       # opens the notebook GPGH02-SVG-Generator.ipynb
+```
+
+## Quick start
+
+```python
+from gp_basics import load_controls, make_picture, save_picture
+
+controls = load_controls('controls_spiral.json')
+svg = make_picture(controls)
+fname = save_picture(svg)                  # svg/pic-<timestamp>.svg
+fname = save_picture(svg, compressed=True) # svg/pic-<timestamp>.svgz
+```
+
+Make a saved picture again:
+
+```python
+from gp_basics import load_picture_controls, make_picture
+
+controls = load_picture_controls('svg/pic-20261115-1742-52378148.svg')
+svg = make_picture(controls)   # identical, except the copyright timestamp
+```
+
+The example files `controls_grid.json`, `controls_random.json`,
+`controls_spiral.json`, `controls_circles.json` and `controls_lines.json`
+show one structure each. Copy one and change it.
+
+## The controls file
+
+```json
+{
+  "format": 1,
+  "seed": 20161230,
+  "canvas":    { ... },
+  "structure": { "type": "grid", "rows": 12, "columns": 6 },
+  "attributes": {
+    "shape": { "func": "random_choice", "input": [["rect", "circle", "polygon"]] },
+    "fill":  { "func": "random_choice", "input": [{ "palette": 533 }] }
+  }
+}
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `format` | yes | Always `1`. |
+| `seed` | no | Integer. Missing: one is chosen on loading and stored in the picture. |
+| `canvas` | no | Size, background, copyright (below). |
+| `structure` | no | How many figures and where (below). Default: 50 random figures. |
+| `attributes` | yes | How each figure attribute is chosen. |
+
+Loading checks the whole file. A mistake gives a `ValueError` that names the
+key or attribute, for example `attribute 'widht': unknown attribute`.
+
+### Attributes
+
+Each attribute is `{"func": ..., "input": [...]}`. The input is always a
+list holding one list:
+
+| `func` | `input` | Gives |
+|---|---|---|
+| `random_choice` | `[[a, b, c]]` | one of the values |
+| `random_randint` | `[[min, max]]` | an integer, both ends included |
+| `random_randrange` | `[[start, stop, step]]` | like Python's `range`, stop excluded |
+| `random_sample` | `[[[values], k]]` | a list of `k` values |
+| `fifo_loop` | `[[a, b, c]]` | `a, b, c, a, b, …` in turn, figure by figure |
+
+To fix a value, use `random_choice` with one value: `[["round"]]`.
+
+Attribute names:
+
+| Attribute | Used by | Meaning |
+|---|---|---|
+| `shape` (required) | all | `rect`, `circle`, `polygon` (triangle), `line` |
+| `x`, `y`, `width`, `height` | rect, circle, polygon | the figure's box (top-left corner and size) |
+| `transform` | rect, polygon | rotation angle in degrees around the box centre |
+| `x1`, `y1`, `x2`, `y2` | line | start and end point |
+| `fill`, `opacity` | rect, circle, polygon | colour and opacity (0 … 1) |
+| `stroke`, `stroke-width`, `stroke-opacity` | all | outline |
+| `stroke-linecap` | line | `butt`, `round`, `square` |
+| `id` | all | element id; default `f1`, `f2`, … |
+
+Attributes a shape does not use are ignored, so one file can mix shapes.
+
+### How shapes fit their box
+
+- **rect** fills the box.
+- **circle** is the largest circle that fits, centred.
+- **polygon** is the largest equilateral triangle that fits, flat side on
+  top, point down, centred.
+- **line** has no box; it goes from `x1, y1` to `x2, y2`.
+
+### Canvas
+
+```json
+"canvas": {
+  "width": 100, "height": 100,
+  "size": ["21in", "21in"],
+  "background": { "fill": "white", "opacity": 1, "stroke": "goldenrod",
+                  "stroke-opacity": 0.7, "stroke-width": 0.5 },
+  "copyright": "© d-j-w, Hamburg 2016"
+}
+```
+
+`width`/`height` are the drawing coordinates, `size` the printed size. All
+keys are optional; the values above are the defaults (no copyright by
+default). The copyright is written bottom left with the creation timestamp
+appended.
+
+### Structures
+
+The structure decides how many figures there are and where they go. What
+it sets wins over the same attributes, and those attributes can be left
+out.
+
+| `type` | Keys | Sets |
+|---|---|---|
+| `random` | `count` (default 50) | nothing, all from `attributes` |
+| `grid` | `rows`, `columns`, optional `area` | `x`, `y`, `width`, `height` of each cell, row by row |
+| `spiral` | `count`, `rotations`, `length`, optional `centre` | box centre on spiral points, from the middle out |
+| `circles` | `rings`, `points_per_ring`, `min_r`, `max_r`, optional `centre` | box centre on ring points, inner ring first |
+| `lines` | `count`, `origins`, optional `origin_area`, `target_area` | `x1` … `y2`: lines from a few random start points to random end points |
+
+- `area`, `origin_area`, `target_area`: `[x_min, y_min, x_max, y_max]`,
+  default the whole canvas. `centre`: `[x, y]`, default the canvas centre.
+- For `spiral` and `circles`, `width` and `height` still come from
+  `attributes`.
+- `lines` needs `shape` to be only `line`.
+- `"shuffle": true` on any structure draws the figures in random order.
+
+### Colours and palettes
+
+A colour is `#RRGGBB` or an SVG colour name (`navy`, `goldenrod`, …).
+
+`fill`, `stroke` and the background `fill` can use a **palette reference**
+instead of a colour list (with `random_choice` or `fifo_loop`):
+
+| Reference | Colours |
+|---|---|
+| `{"palette": 533}` | palette 533 from `color-palettes.json` |
+| `{"palette": "random"}` | a palette from the file, picked with the seed |
+| `{"palette": {"generate": 12}}` | 12 new random colours, made with the seed |
+| `{"palette": {"generate": 12, "steps": [13, 17, 23]}}` | same, R/G/B in steps of 13/17/23 |
+
+Add `"take": [start, stop]` to use part of a palette. In the background,
+add `"index": n` to take colour `n`; otherwise one is picked with the seed.
+
+```json
+"fill":   { "func": "fifo_loop", "input": [{ "palette": 535, "take": [10, 20] }] },
+"canvas": { "background": { "fill": { "palette": 824, "index": 0 } } }
+```
+
+When the controls are loaded, each reference gets the colours it stands
+for (`"colors"`, plus `"chosen"` for a random palette and `"color"` for the
+background). Pictures store these, so they keep their colours even if
+`color-palettes.json` changes later.
+
+Palette functions:
+
+```python
+from gp_basics import *
+
+palettes = load_palettes()                 # {number: [colours]}, 776 palettes
+get_palette(533)
+random_palette(random.Random(1))           # (number, colours)
+generate_palette(5, random.Random(), steps=(30, 30, 31))
+add_palette(['#112233', 'navy'])           # appends to color-palettes.json, returns the number
+HTML(palette_to_html([1, 2, 533]))         # colour table in the notebook
+```
+
+## Working in Python
+
+| Function | Does |
+|---|---|
+| `load_controls(fname)` | Read, check, add a seed if missing, resolve palettes. |
+| `validate_controls(controls)` | Check a controls dict, e.g. after changing it. |
+| `resolve_palettes(controls)` | Copy with palette references filled in. |
+| `generate_picture(controls)` | The figures as values: `{"tag": "circle", "attrs": {...}}`. |
+| `make_picture(controls, created=None)` | The SVG document as a string. |
+| `save_picture(svg, directory='svg', compressed=False)` | Write the file, return its name. |
+| `load_picture_controls(fname)` | Controls stored in a saved `.svg`/`.svgz`. |
+
+Change controls in Python and check them again:
+
+```python
+import copy
+c = copy.deepcopy(load_controls('controls_grid.json'))
+c['structure'] = {'type': 'random', 'count': 96, 'shuffle': True}
+c['attributes']['x'] = {'func': 'random_randint', 'input': [[-20, 100]]}
+c['attributes']['y'] = {'func': 'random_randint', 'input': [[-20, 100]]}
+c['attributes']['width'] = {'func': 'random_choice', 'input': [[5, 10, 20]]}
+c['attributes']['height'] = {'func': 'random_choice', 'input': [[5, 10, 20]]}
+validate_controls(c)
+svg = make_picture(c)
+```
+
+## The notebook
+
+`GPGH02-SVG-Generator.ipynb` walks through the workflow: load a controls
+file, change it, show the picture, save it, show the newest saved picture,
+make it again from its stored controls, and look at, generate and save
+palettes.
+
+## Development
+
+The project grows spec by spec: each feature is described in `specs/`
+first, then tested in `tests/`, then built in `gp_basics.py`.
+
+| Spec | Topic |
+|---|---|
+| `001-controls-and-seeded-random.md` | controls format, seeded random |
+| `002-figure-generation.md` | shapes and the box model |
+| `003-picture-structures.md` | canvas, structures, saving and remaking pictures |
+| `004-palettes.md` | colours and palette references |
+
+`uv run pytest` runs all tests.
+
+Pictures in `svg/` are not under version control; `examples/` holds a few
+older pictures. Pictures made before spec 003 (2016–2018) cannot be made
+again with the current code.
