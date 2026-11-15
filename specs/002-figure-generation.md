@@ -1,6 +1,6 @@
 # Spec 002 — Figure generation
 
-Status: draft, not implemented
+Status: implemented
 Builds on: spec 001 (controls format and seeded random)
 
 ## Purpose

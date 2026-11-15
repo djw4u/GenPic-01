@@ -7,7 +7,7 @@ import random
 import pytest
 from lxml import etree
 
-from gp_basics import (load_controls, validate_controls, generate_figures,
+from gp_basics import (load_controls, validate_controls, generate_figures, figure_to_svg,
                        generate_figure)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -66,9 +66,9 @@ def test_fifo_loop_cycles_and_restarts():
     c = minimal(shape={'func': 'random_choice', 'input': [['rect']]},
                 x={'func': 'fifo_loop', 'input': [[1, 2, 3]]})
     validate_controls(c)
-    xs = [etree.fromstring(f).get('x') for f in generate_figures(c, 5)]
+    xs = [f['attrs']['x'] for f in generate_figures(c, 5)]
     assert xs == ['1', '2', '3', '1', '2']
-    xs2 = [etree.fromstring(f).get('x') for f in generate_figures(c, 2)]
+    xs2 = [f['attrs']['x'] for f in generate_figures(c, 2)]
     assert xs2 == ['1', '2']
 
 
@@ -97,7 +97,7 @@ def test_global_random_has_no_effect():
 def test_grid_figures_are_valid_xml():
     c = load_controls(GRID)
     for f in generate_figures(c, 200):
-        assert etree.fromstring(f).tag in ('rect', 'circle', 'polygon', 'line')
+        assert etree.fromstring(figure_to_svg(f)).tag in ('rect', 'circle', 'polygon', 'line')
 
 
 def test_generate_figure_with_own_rng():

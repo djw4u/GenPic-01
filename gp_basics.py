@@ -297,41 +297,72 @@ def transform_rotate(x, y, w, h, angle=0):
     return 'rotate(' + ', '.join((str(angle), str(xc), str(yc))) + ')'
 
 
-def streamline_attribs(element):
-    """Delete all attributes that are not requiered"""
-    def fit_circle(elem):
-        elem['r'] = elem['height']
-        elem['cx'] = "{:0.2f}".format(elem['x'] + elem['r'])
-        elem['cy'] = "{:0.2f}".format(elem['y'] + elem['r'])
+#--------------------- figure geometry (spec 002) ----------------------#
+SIN60 = sin(pi / 3)
 
-    def fit_polygon(elem):
-        t = create_triangle(elem['x'], elem['y'], elem['height'])
-        elem['points'] = "{:0.2f},{:0.2f} {:0.2f},{:0.2f} {:0.2f},{:0.2f}".\
-        format(*t[:6])
+STROKE_ATTRIBUTES = ('id', 'stroke', 'stroke-opacity', 'stroke-width')
+FILL_ATTRIBUTES = STROKE_ATTRIBUTES + ('fill', 'opacity')
+LINE_ATTRIBUTES = STROKE_ATTRIBUTES + ('stroke-linecap',)
+BOX_ATTRIBUTES = ('x', 'y', 'width', 'height')
+LINE_POINTS = ('x1', 'y1', 'x2', 'y2')
 
-    #allowed svg attributes
-    BASE_ATTRIBUTES    = ('shape', 'id', 'stroke', 'stroke-opacity', 'stroke-width',)
-    LINE_ATTRIBUTES    = ('x1', 'x2', 'y1', 'y2',  'stroke-linecap')
-    FILL_ATTRIBUTES    = ('fill', 'opacity')
-    RECT_ATTRIBUTES    = ('x', 'y', 'height', 'width',  'transform')
-    POLY_ATTRIBUTES    = ('points',  'transform')
-    CIRC_ATTRIBUTES    = ('cx',  'cy', 'r')
 
-    if element['shape'] == 'line':
-        allowed = BASE_ATTRIBUTES + LINE_ATTRIBUTES
-    elif element['shape'] == 'rect':
-        allowed = BASE_ATTRIBUTES + FILL_ATTRIBUTES + RECT_ATTRIBUTES
-    elif element['shape'] == 'circle':
-        allowed = BASE_ATTRIBUTES + FILL_ATTRIBUTES + CIRC_ATTRIBUTES
-        fit_circle(element)
-    elif element['shape'] == 'polygon':
-        allowed = BASE_ATTRIBUTES + FILL_ATTRIBUTES + POLY_ATTRIBUTES
-        fit_polygon(element)
+def fmt_num(v):
+    """Round a computed number to 2 decimals, no trailing zeros"""
+    v = round(float(v), 2)
+    return str(int(v)) if v.is_integer() else str(v)
+
+
+def _rotation(values):
+    angle = values.get('transform', 0)
+    if not angle:
+        return {}
+    x, y, w, h = (values[k] for k in BOX_ATTRIBUTES)
+    return {'transform': 'rotate({}, {}, {})'.format(
+        angle, fmt_num(x + w / 2), fmt_num(y + h / 2))}
+
+
+def triangle_in_box(x, y, w, h):
+    """Largest equilateral triangle, flat side on top, centred in the box"""
+    side = min(w, h / SIN60)
+    th = side * SIN60
+    x0 = x + (w - side) / 2
+    y0 = y + (h - th) / 2
+    return ((x0, y0), (x0 + side, y0), (x0 + side / 2, y0 + th))
+
+
+def build_figure(values):
+    """Turn one figure's chosen values into {'tag': shape, 'attrs': {...}}
+    following the box model of spec 002. No randomness."""
+    shape = values['shape']
+    if shape == 'line':
+        geometry = {k: str(values[k]) for k in LINE_POINTS}
+        style_keys = LINE_ATTRIBUTES
+    elif shape in ('rect', 'circle', 'polygon'):
+        x, y, w, h = (values[k] for k in BOX_ATTRIBUTES)
+        if shape == 'rect':
+            geometry = {k: str(values[k]) for k in BOX_ATTRIBUTES}
+            geometry.update(_rotation(values))
+        elif shape == 'circle':
+            geometry = {'cx': fmt_num(x + w / 2), 'cy': fmt_num(y + h / 2),
+                        'r': fmt_num(min(w, h) / 2)}
+        else:
+            geometry = {'points': ' '.join(fmt_num(px) + ',' + fmt_num(py)
+                                           for px, py in triangle_in_box(x, y, w, h))}
+            geometry.update(_rotation(values))
+        style_keys = FILL_ATTRIBUTES
     else:
-        raise ValueError('unsupported shape: {}'.format(element['shape']))
+        raise ValueError('unsupported shape: {}'.format(shape))
+    attrs = dict(geometry)
+    attrs.update({k: str(values[k]) for k in style_keys if k in values})
+    return {'tag': shape, 'attrs': attrs}
 
-    for k in list(element.keys()):
-        if k not in allowed: del element[k]
+
+def figure_to_svg(figure):
+    """SVG element string of a figure, attributes sorted by name"""
+    attrs = ' '.join('{}="{}"'.format(k, figure['attrs'][k])
+                     for k in sorted(figure['attrs']))
+    return '<{} {}/>'.format(figure['tag'], attrs)
 
 
 #----------------------- json controls (spec 001) -----------------------#
@@ -406,6 +437,48 @@ def validate_controls(controls):
     wrong = [v for v in shape['input'][0] if v not in FIGURES]
     if wrong:
         raise ValueError("attribute 'shape': unsupported shapes {}".format(wrong))
+    _check_figure_values(attributes)
+
+
+NUMBER_ATTRIBUTES = ('x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height',
+                     'transform', 'opacity', 'stroke-opacity', 'stroke-width')
+
+
+def _possible_values(entry):
+    """Values an entry can produce: listed values or the range ends"""
+    func, args = entry['func'], entry['input'][0]
+    if func in ('random_choice', 'fifo_loop'):
+        return args
+    if func == 'random_randint':
+        return args
+    if func == 'random_randrange':
+        r = range(*args)
+        return [r[0], r[-1]]
+    return [list(args[0])]          # random_sample produces a list
+
+
+def _check_figure_values(attributes):
+    """Spec 002 checks: needed geometry present, numbers in range"""
+    shapes = set(attributes['shape']['input'][0])
+    needed = []
+    if shapes & {'rect', 'circle', 'polygon'}:
+        needed += BOX_ATTRIBUTES
+    if 'line' in shapes:
+        needed += LINE_POINTS
+    for name in needed:
+        if name not in attributes:
+            raise ValueError("attribute '{}': required for shapes {}".format(
+                name, sorted(shapes)))
+    for name in NUMBER_ATTRIBUTES:
+        if name not in attributes:
+            continue
+        for v in _possible_values(attributes[name]):
+            if not (_is_int(v) or isinstance(v, float)):
+                raise ValueError("attribute '{}': {!r} is not a number".format(name, v))
+            if name in ('width', 'height') and v <= 0:
+                raise ValueError("attribute '{}': {!r} is not positive".format(name, v))
+            if name in ('opacity', 'stroke-opacity') and not 0 <= v <= 1:
+                raise ValueError("attribute '{}': {!r} is outside 0 ... 1".format(name, v))
 
 
 def load_controls(fname):
@@ -426,38 +499,23 @@ def _attribute_value(name, entry, rng, fifo_state):
     return RM_FUNCTION[entry['func']](*entry['input'], rng=rng)
 
 
-def generate_figure(controls, rng, xmlplus='', fifo_state=None):
-    """Create one SVG element as string from validated controls.
+def generate_figure(controls, rng, fifo_state=None):
+    """Choose one figure's values from validated controls and build it.
     rng: random.Random; fifo_state: dict of fifo_loop positions (kept by
     the caller across figures, the controls are never changed)"""
     if fifo_state is None:
         fifo_state = {}
     attributes = controls['attributes']
-    figure = {}
-    for k in sorted(attributes):
-        figure[k] = _attribute_value(k, attributes[k], rng, fifo_state)
-    angle = figure.pop('transform', 0)
-    if angle and figure['shape'] in ('rect', 'polygon'):
-        figure['transform'] = transform_rotate(*[figure[k]
-              for k in ('x','y','width','height')], angle=angle)
-
-    streamline_attribs(figure)
-
-    s = '{}="{}"'
-    attrs =[]
-    for k, v in figure.items():
-        if not k == 'shape':
-            attrs.append(s.format(k, v))
-    attrs.sort()
-    return '<{} '.format(figure['shape']) + ' '.join(attrs) + ' ' + xmlplus + '/>'
+    values = {k: _attribute_value(k, attributes[k], rng, fifo_state)
+              for k in sorted(attributes)}
+    return build_figure(values)
 
 
-def generate_figures(controls, count, xmlplus=''):
-    """Return count figure strings, reproducible from controls['seed']"""
+def generate_figures(controls, count):
+    """Return count figure values, reproducible from controls['seed']"""
     rng = random.Random(controls['seed'])
     fifo_state = {}
-    return [generate_figure(controls, rng, xmlplus, fifo_state)
-            for _ in range(count)]
+    return [generate_figure(controls, rng, fifo_state) for _ in range(count)]
 
 
 # algorithms to mutate and combine pictures (not implemented yet)
