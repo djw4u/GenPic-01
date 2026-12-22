@@ -245,16 +245,20 @@ file, change it, show the picture, save it, show the newest saved picture,
 make it again from its stored controls, and look at, generate and save
 palettes.
 
-There are three English notebooks for everyone:
+There are English notebooks for everyone:
 
 | Notebook | Content |
 |---|---|
 | `generate-SVG-01.ipynb` | control panel, no code needed: [manual](MANUAL-generate-SVG-01.md) |
+| `genpic-app.ipynb` | the same panel as a page without code, for `uv run voila genpic-app.ipynb` and mybinder.org |
 | `generate-SVG-02-examples.ipynb` | making pictures in Python, examples |
 | `generate-SVG-03-palettes.ipynb` | palettes in Python |
 
 `gp_notebook.py` holds the panel (`studio()`) and the helpers `show`, `example`,
 `svg_to_png` and `save_png`.
+
+`binder/` tells mybinder.org which Python and packages to use. After a change of
+`uv.lock`, adapt the versions in `binder/requirements.txt`; a test compares them.
 
 ## Development
 

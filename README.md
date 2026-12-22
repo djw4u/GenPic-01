@@ -5,7 +5,17 @@ random. You steer the chance with a control panel, no programming needed.
 
 ![The control panel with nine variants](docs/panel.png)
 
-## Start
+## Try it in the browser
+
+[![Start GenPic](https://img.shields.io/badge/start-GenPic-1976d2)](https://mybinder.org/v2/gh/djw4u/GenPic-01/main?urlpath=voila%2Frender%2Fgenpic-app.ipynb)
+
+Nothing to install, no account. The free service [mybinder.org](https://mybinder.org)
+starts GenPic for you; this takes a minute or more. Download your pictures before
+you close the page: nothing is kept there.
+
+To see the code as well, [start the notebooks](https://mybinder.org/v2/gh/djw4u/GenPic-01/main?urlpath=lab%2Ftree%2Fgenerate-SVG-01.ipynb) instead.
+
+## Start on your computer
 
 You need [git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/). uv gets everything else.
 
@@ -16,7 +26,8 @@ uv run jupyter lab generate-SVG-01.ipynb
 ```
 
 The notebook opens in your browser. Click into its first code cell and press
-**Shift + Enter**.
+**Shift + Enter**. For the page without code use
+`uv run voila genpic-app.ipynb`.
 
 ## What you can do
 

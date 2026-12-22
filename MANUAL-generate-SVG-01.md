@@ -5,7 +5,21 @@ pictures. You need no programming.
 
 ## Start
 
-In the project folder:
+There are three ways to the same panel:
+
+| Way | What you need |
+|---|---|
+| [in the browser](https://mybinder.org/v2/gh/djw4u/GenPic-01/main?urlpath=voila%2Frender%2Fgenpic-app.ipynb) through mybinder.org | nothing |
+| notebook on your computer | uv and this project |
+| page without code on your computer | uv and this project |
+
+**In the browser:** the start takes a minute or more. Saving gives a download
+link. Pictures, settings and *my palettes* are gone when you close the page or
+do nothing for about ten minutes, so download what you want to keep. A saved
+SVG can be opened again later. The service is free and run by a community; now and
+then it is slow or full. Then try again later.
+
+**Notebook:** in the project folder:
 
 ```sh
 uv run jupyter lab generate-SVG-01.ipynb
@@ -15,12 +29,16 @@ The first start takes a little longer, because [uv](https://docs.astral.sh/uv/)
 fetches what is missing. Click into the first code cell and press
 **Shift + Enter**. The panel appears below the cell.
 
+**Page without code:** `uv run voila genpic-app.ipynb` opens it in your browser.
+Stop it with Ctrl+C in the terminal.
+
 ## Your first picture
 
 1. Choose an **Example** in the tab *Structure*.
 2. Press **New picture** until you like one.
-3. Press **Save SVG** or **Save PNG**. The file is now in the folder `svg`;
-   click **Download** to get a copy through the browser.
+3. Press **Save SVG** or **Save PNG**. In the notebook the file is now in the
+   folder `svg`. The link **Download** gives you a copy through the browser; on the
+   page without code this is the only way.
 
 Nothing is saved before you press a save button. **Undo** goes back up to 100
 changes.
@@ -33,7 +51,7 @@ changes.
 | **Seed** | the number all random choices come from. The same settings with the same seed give the same picture. You can type one in |
 | **Undo** | takes back the last change |
 | **Keep** | what is ticked stays as it is, figure by figure, when you press **New picture** or choose a variant |
-| **Save SVG / PNG** | writes `pic-<date>-<time>` into the folder set under *Save & open* |
+| **Save SVG / PNG** | writes `pic-<date>-<time>` into the folder set under *Save & open*; on the page without code: makes a download link |
 
 *Example:* you like the colours, but not the shapes. Tick **Colours** and press
 **New picture**: every figure keeps its colour, everything else changes.
@@ -116,8 +134,3 @@ save_picture(make_picture(controls))
 ```
 
 Everything about controls is in [MANUAL.md](MANUAL.md).
-
-## Ideas for later
-
-Not built yet, see [spec 006](specs/006-interactive-notebook.md): a link that
-starts GenPic in the browser without installation, and a page without any code.

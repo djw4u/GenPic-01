@@ -1,6 +1,6 @@
 # Spec 006 — Interactive notebook for other people
 
-Status: steps 1–3 implemented, step 4 proposed
+Status: implemented
 Builds on: specs 001–005
 
 ## Purpose
@@ -96,11 +96,16 @@ C and D are not worth their cost at present.
 - **PNG** with the package `resvg-py`.
 - **Three notebooks**; the roadmap is now in `ROADMAP.md`.
 
-## Proposed: step 4 — Without installation
+### Step 4 — Without installation
 
-1. **Start link** for Binder, so that the notebook runs in the browser. Needs a
-   public repository.
-2. **Voilà page** (approach B) that hides the code.
+- **`genpic-app.ipynb`** holds a short text and `studio(web=True)`. Voilà shows it as
+  a page without code, locally or on a server.
+- **`web=True`:** saving makes a download link and writes no file; the field for the
+  folder is hidden. Own palettes last until the page is closed.
+- **mybinder.org** builds the public repository from `binder/` (Python version and
+  the same package versions as `uv.lock`). The README links to the page and to the
+  notebooks. Nothing is stored there, and there is no guarantee that the service
+  is available.
 
 ## Acceptance
 
@@ -116,5 +121,6 @@ C and D are not worth their cost at present.
 9. A saved picture that is opened again is identical, except for the timestamp.
 10. Someone who does not know GenPic saves an own picture without editing code
     (to be tried with a person).
+11. The page shows no code, and saving writes no picture on the server.
 
 Tests: `tests/test_sharing.py`, `tests/test_notebook.py`.
