@@ -16,3 +16,6 @@ svg_files.txt
 
 # generated pictures (a selection is kept in examples/)
 svg/
+
+# palettes saved by the user of the notebook
+my-palettes.json

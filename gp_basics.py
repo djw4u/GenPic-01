@@ -5,6 +5,7 @@ import json
 import os
 import random
 import re
+import zlib
 from datetime import datetime
 from math import sin, cos, pi, radians, sqrt, isfinite
 from random import randint, choice
@@ -297,7 +298,9 @@ def add_palette(colors, fname=None):
     colors = list(colors)
     if not colors or not all(is_color(c) for c in colors):
         raise ValueError('add_palette: not a list of colours: {}'.format(colors))
-    palettes = load_json(fname)
+    # an own palette file is started when it does not exist yet
+    new = fname != PALETTE_FILE and not os.path.exists(fname)
+    palettes = {} if new else load_json(fname)
     number = max((int(k) for k in palettes), default=0) + 1
     palettes[str(number)] = colors
     text = '{' + ',\n'.join('"{}": {}'.format(k, json.dumps(v))
@@ -847,6 +850,8 @@ def generate_figures(controls, count, palette_file=None):
 SVG_NS = 'http://www.w3.org/2000/svg'
 CONTROLS_DESC_ID = 'genpic-controls'
 
+# named in every picture whose controls have no canvas.author
+DEFAULT_AUTHOR = 'J. Wendt'
 CANVAS_DEFAULTS = {'width': 100, 'height': 100, 'size': ['21in', '21in'],
                    'background': {'fill': 'white', 'opacity': 1,
                                   'stroke': 'goldenrod', 'stroke-opacity': 0.7,
@@ -894,6 +899,10 @@ def _check_canvas(canvas, source=None):
         elif key == 'copyright':
             if not _is_xml_text(v):
                 raise ValueError('canvas.copyright: must be a string without '
+                                 'control characters')
+        elif key == 'author':
+            if not (_is_xml_text(v) and v.strip()):
+                raise ValueError('canvas.author: must be a name without '
                                  'control characters')
         elif key == 'background':
             if not isinstance(v, dict):
@@ -1023,17 +1032,32 @@ def _placements(structure, canvas, rng):
     return [{'centre': (centre[0] + px, centre[1] + py)} for px, py in points]
 
 
+def _chosen_figures(controls, rng):
+    """(chosen values, placement) of each figure, before any shuffling"""
+    structure = controls.get('structure', DEFAULT_STRUCTURE)
+    skip = STRUCTURE_SETS[structure['type']]
+    fifo_state = {}
+    placements = _placements(structure, _canvas(controls), rng)
+    return [(_choose_values(controls, rng, fifo_state, skip), place)
+            for place in placements]
+
+
+def fixed_values(controls, names, palette_file=None):
+    """{name: entry} that gives every figure the value it has now, whatever
+    the seed. Names the picture does not choose are left out (spec 006)."""
+    controls = resolve_palettes(controls, palette_file)
+    chosen = [values for values, _ in _chosen_figures(controls, _figure_rng(controls))]
+    return {name: {'func': 'fifo_loop', 'input': [[values[name] for values in chosen]]}
+            for name in names if name in chosen[0]}
+
+
 def generate_picture(controls, palette_file=None):
     """All figure values of the picture in drawing order (spec 003)"""
     controls = resolve_palettes(controls, palette_file)
     rng = _figure_rng(controls)
     structure = controls.get('structure', DEFAULT_STRUCTURE)
-    skip = STRUCTURE_SETS[structure['type']]
-    placements = _placements(structure, _canvas(controls), rng)
-    fifo_state = {}
     figures = []
-    for place in placements:
-        values = _choose_values(controls, rng, fifo_state, skip)
+    for values, place in _chosen_figures(controls, rng):
         place = dict(place)
         if 'centre' in place:
             cx, cy = place.pop('centre')
@@ -1065,7 +1089,8 @@ def picture_to_svg(controls, figures, created=None, palette_file=None):
     root = etree.Element(_svg('svg'), nsmap={None: SVG_NS}, attrib={
         'width': canvas['size'][0], 'height': canvas['size'][1],
         'viewBox': '0 0 {} {}'.format(w, h), 'version': '1.1'})
-    etree.SubElement(root, _svg('desc')).text = 'Picture by J. Wendt'
+    etree.SubElement(root, _svg('desc')).text = (
+        'Picture by ' + canvas.get('author', DEFAULT_AUTHOR))
     desc = etree.SubElement(root, _svg('desc'), id=CONTROLS_DESC_ID)
     desc.text = json.dumps(controls, sort_keys=True, ensure_ascii=False,
                            separators=(',', ':'))
@@ -1103,13 +1128,23 @@ def save_picture(svg, directory='svg', compressed=False):
 def load_picture_controls(fname, palette_file=None):
     """Read the controls stored in a picture made by make_picture"""
     with open(fname, 'rb') as f:
-        data = f.read()
-    if data[:2] == b'\x1f\x8b':
-        data = gzip.decompress(data)
-    root = etree.fromstring(data)
+        return controls_from_svg(f.read(), fname, palette_file)
+
+
+def controls_from_svg(data, source='picture', palette_file=None):
+    """Controls stored in the bytes of an .svg or .svgz; source: for messages"""
+    try:
+        if data[:2] == b'\x1f\x8b':
+            data = gzip.decompress(data)
+        root = etree.fromstring(data)
+    except (etree.XMLSyntaxError, OSError, EOFError, zlib.error) as e:
+        raise ValueError('{}: not an SVG file ({})'.format(source, e)) from None
     desc = root.find('{%s}desc[@id="%s"]' % (SVG_NS, CONTROLS_DESC_ID))
     if desc is None:
-        raise ValueError('{}: no GenPic controls found'.format(fname))
-    controls = json.loads(desc.text)
-    validate_controls(controls, palette_file)
+        raise ValueError('{}: no GenPic controls found'.format(source))
+    try:
+        controls = json.loads(desc.text or '')
+        validate_controls(controls, palette_file)
+    except ValueError as e:
+        raise ValueError('{}: {}'.format(source, e)) from None
     return resolve_palettes(controls, palette_file)
