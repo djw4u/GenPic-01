@@ -232,3 +232,24 @@ def test_example_files_use_references():
     assert raw['attributes']['fill']['input'][0]['palette']['generate'] == 12
     raw = json.load(open(os.path.join(ROOT, 'controls_spiral.json')))
     assert raw['attributes']['fill']['input'][0] == {'palette': 'random'}
+
+
+def test_add_palette_takes_any_iterable(tmp_path):
+    pal = str(tmp_path / 'pal.json')
+    shutil.copy(PALETTES, pal)
+    n = add_palette((c for c in ['#010203', 'navy']), pal)
+    assert get_palette(n, pal) == ['#010203', 'navy']
+
+
+def test_add_palette_keeps_file_when_writing_fails(tmp_path, monkeypatch):
+    pal = tmp_path / 'pal.json'
+    shutil.copy(PALETTES, pal)
+    before = pal.read_bytes()
+
+    def fail(*args, **kwargs):
+        raise OSError('disk full')
+    monkeypatch.setattr('gp_basics.json.dumps', fail)
+    with pytest.raises(OSError):
+        add_palette(['navy'], str(pal))
+    assert pal.read_bytes() == before
+    assert os.listdir(tmp_path) == ['pal.json']

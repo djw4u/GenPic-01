@@ -84,6 +84,8 @@ names in `attributes`, and the controls need not contain them.
 - an area is not four numbers with min < max
 - `min_r` > `max_r`, or `rotations`/`length` are not positive numbers
 - `lines` is used with a shape other than `line`
+- `grid`, `spiral` or `circles` is used with shape `line` (a line has no box
+  to place)
 - the spec 002 "required geometry" check now counts what the structure
   sets: a grid needs no `x`, `y`, `width`, `height` in `attributes`; spiral
   and circles need `width`, `height` but no `x`, `y`; lines needs no
@@ -106,7 +108,7 @@ names in `attributes`, and the controls need not contain them.
 
 | Function | Does |
 |---|---|
-| `generate_picture(controls)` | Returns the list of figure values (spec 002) in drawing order. |
+| `generate_picture(controls)` | Returns the list of figure values (spec 002) in drawing order. Raises `ValueError` when `seed` is missing. |
 | `picture_to_svg(controls, figures, created=None)` | Returns the SVG document as a string. `created` is the timestamp for the copyright; `None` means now. |
 | `make_picture(controls, created=None)` | `picture_to_svg(controls, generate_picture(controls), created)`. |
 | `save_picture(svg, directory='svg', compressed=False)` | Writes `pic-<timestamp>.svg` or `.svgz`, creates the directory, returns the file name. |

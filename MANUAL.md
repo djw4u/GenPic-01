@@ -58,7 +58,7 @@ show one structure each. Copy one and change it.
 | Key | Required | Meaning |
 |---|---|---|
 | `format` | yes | Always `1`. |
-| `seed` | no | Integer. Missing: one is chosen on loading and stored in the picture. |
+| `seed` | no | Integer. Missing: `load_controls` chooses one and it is stored in the picture. Controls built in Python need one. |
 | `canvas` | no | Size, background, copyright (below). |
 | `structure` | no | How many figures and where (below). Default: 50 random figures. |
 | `attributes` | yes | How each figure attribute is chosen. |
@@ -139,7 +139,8 @@ out.
   default the whole canvas. `centre`: `[x, y]`, default the canvas centre.
 - For `spiral` and `circles`, `width` and `height` still come from
   `attributes`.
-- `lines` needs `shape` to be only `line`.
+- `lines` needs `shape` to be only `line`; `grid`, `spiral` and `circles`
+  do not accept `line`.
 - `"shuffle": true` on any structure draws the figures in random order.
 
 ### Colours and palettes

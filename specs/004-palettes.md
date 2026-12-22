@@ -99,7 +99,7 @@ colours it stands for:
 | `get_palette(number)` | One palette (exists today, now with an int key and a clear error). |
 | `random_palette(rng)` | `(number, colours)` of a palette picked with `rng`. |
 | `generate_palette(count, rng, steps=(1, 1, 1))` | New random colours as `#RRGGBB`. |
-| `add_palette(colors, fname=default)` | Adds a palette under the next free number (highest + 1), keeps one palette per line, returns the number. |
+| `add_palette(colors, fname=default)` | Adds a palette under the next free number (highest + 1), keeps one palette per line, returns the number. If writing fails, the old file stays as it was. |
 | `palette_to_html(numbers_or_lists)` | An HTML table of colour swatches with their codes, for the notebook. |
 | `is_color(value)` | `#RRGGBB` or SVG colour name. |
 

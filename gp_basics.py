@@ -5,7 +5,7 @@ import json
 import os
 import random
 from datetime import datetime
-from math import sin, cos, pi
+from math import sin, cos, pi, isfinite
 from random import randint, choice
 
 from lxml import etree
@@ -259,14 +259,23 @@ def generate_palette(count, rng, steps=(1, 1, 1)):
 def add_palette(colors, fname=None):
     """Add a palette under the next free number, return the number"""
     fname = fname or PALETTE_FILE
+    colors = list(colors)
     if not colors or not all(is_color(c) for c in colors):
         raise ValueError('add_palette: not a list of colours: {}'.format(colors))
     palettes = load_json(fname)
     number = max(int(k) for k in palettes) + 1
-    palettes[str(number)] = list(colors)
-    with open(fname, 'w') as f:
-        f.write('{' + ',\n'.join('"{}": {}'.format(k, json.dumps(v))
-                                  for k, v in palettes.items()) + '}\n')
+    palettes[str(number)] = colors
+    text = '{' + ',\n'.join('"{}": {}'.format(k, json.dumps(v))
+                            for k, v in palettes.items()) + '}\n'
+    # write a new file and swap it in, so a failed write keeps the old palettes
+    tmp = fname + '.tmp'
+    try:
+        tofile(tmp, text)
+        os.replace(tmp, fname)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
     return number
 
 
@@ -556,8 +565,8 @@ def _check_figure_values(attributes, provided=()):
         if name not in attributes:
             continue
         for v in _possible_values(attributes[name]):
-            if not (_is_int(v) or isinstance(v, float)):
-                raise ValueError("attribute '{}': {!r} is not a number".format(name, v))
+            if not _is_num(v):
+                raise ValueError("attribute '{}': {!r} is not a finite number".format(name, v))
             if name in ('width', 'height') and v <= 0:
                 raise ValueError("attribute '{}': {!r} is not positive".format(name, v))
             if name in ('opacity', 'stroke-opacity') and not 0 <= v <= 1:
@@ -657,10 +666,17 @@ def _choose_values(controls, rng, fifo_state, skip=()):
             for k in sorted(attributes) if k not in skip}
 
 
+def _figure_rng(controls):
+    """The generator all figures of a picture are drawn from"""
+    if 'seed' not in controls:
+        raise ValueError('seed: needed to generate figures')
+    return random.Random(controls['seed'])
+
+
 def generate_figures(controls, count):
     """Return count figure values, reproducible from controls['seed']"""
     controls = resolve_palettes(controls)
-    rng = random.Random(controls['seed'])
+    rng = _figure_rng(controls)
     fifo_state = {}
     return [generate_figure(controls, rng, fifo_state) for _ in range(count)]
 
@@ -693,7 +709,8 @@ STRUCTURE_SETS = {'random': (), 'grid': BOX_ATTRIBUTES, 'spiral': ('x', 'y'),
 
 
 def _is_num(v):
-    return _is_int(v) or isinstance(v, float)
+    """int or finite float; json.load also accepts NaN and Infinity"""
+    return _is_int(v) or (isinstance(v, float) and isfinite(v))
 
 
 def _check_canvas(canvas, source=None):
@@ -765,6 +782,9 @@ def _check_structure(structure, shapes):
         raise ValueError('structure.min_r: must not be larger than max_r')
     if kind == 'lines' and shapes != {'line'}:
         raise ValueError("structure lines: shape must produce only 'line'")
+    if kind in ('grid', 'spiral', 'circles') and 'line' in shapes:
+        raise ValueError("structure {}: shape must not produce 'line', "
+                         "lines have no box to place".format(kind))
     return STRUCTURE_SETS[kind]
 
 
@@ -824,7 +844,7 @@ def _placements(structure, canvas, rng):
 def generate_picture(controls):
     """All figure values of the picture in drawing order (spec 003)"""
     controls = resolve_palettes(controls)
-    rng = random.Random(controls['seed'])
+    rng = _figure_rng(controls)
     structure = controls.get('structure', DEFAULT_STRUCTURE)
     skip = STRUCTURE_SETS[structure['type']]
     placements = _placements(structure, _canvas(controls), rng)

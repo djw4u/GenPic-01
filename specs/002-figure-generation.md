@@ -99,7 +99,8 @@ as JSON, and turn into lxml elements later.
 - `shape` can produce `line` but one of `x1`, `y1`, `x2`, `y2` is missing
 - `width` or `height` can produce a value that is not a positive number
 - `x`, `y`, `x1`, `y1`, `x2`, `y2`, `transform`, `opacity`,
-  `stroke-opacity`, `stroke-width` can produce a value that is not a number
+  `stroke-opacity`, `stroke-width` can produce a value that is not a finite
+  number (`NaN` and `Infinity` are refused, also in spec 003)
 - `opacity` or `stroke-opacity` can produce a value outside 0 … 1
 
 "Can produce" means: one of the listed values (for `random_choice`,
