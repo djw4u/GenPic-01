@@ -403,11 +403,12 @@ class Studio:
     picture. Every change goes through _change, so that it can be undone."""
 
     def __init__(self, example='honeycomb', author=None, directory='svg',
-                 own_palettes=OWN_PALETTES):
+                 own_palettes=OWN_PALETTES, web=False):
         files = example_files()
         if example not in files:
             raise ValueError('example: must be one of {}'.format(', '.join(files)))
         self._files = files
+        self._web = web             # on a web page: downloads instead of files
         self._own_palettes = own_palettes
         self._author = author       # chosen name; None: as in the controls
         self._history = []
@@ -499,7 +500,7 @@ class Studio:
         self.author = text('Author', self._choose_author)
         self.copyright = text('Copyright', lambda v: self._edit(with_copyright, v))
         self.folder = w.Text(description='Folder', value=directory, style=STYLE,
-                             layout={'width': '98%'})
+                             layout={'width': '98%', 'display': 'none' if self._web else ''})
         self.png_width = w.BoundedIntText(description='PNG width', value=2000, min=50,
                                           max=10000, style=STYLE)
         self.upload = on(w.FileUpload(description='Open a picture', accept='.svg,.svgz'),
@@ -707,23 +708,32 @@ class Studio:
             self._say(e)
             return
         self._show_palettes()
-        self._say('Added as number {} to {}.'.format(number, self._own_palettes), 'good')
+        self._say('Added as number {} to {}.'.format(
+            number, 'my palettes, until this page is closed' if self._web
+            else self._own_palettes), 'good')
 
     # ---- files
     def _save(self, kind):
+        """Write the picture into the folder; on a web page only offer it"""
+        mime = {'svg': 'image/svg+xml', 'png': 'image/png'}[kind]
         try:
-            if kind == 'svg':
-                fname, mime = gp.save_picture(self.svg, self.folder.value), 'image/svg+xml'
+            if self._web:
+                fname = 'pic-{}.{}'.format(gp.timestamp(), kind)
+                data = self.svg.encode() if kind == 'svg' else svg_to_png(
+                    self.svg, self.png_width.value)
             else:
-                fname = save_png(self.svg, self.folder.value, self.png_width.value)
-                mime = 'image/png'
-            with open(fname, 'rb') as f:
-                data = f.read()
+                fname = gp.save_picture(self.svg, self.folder.value) if kind == 'svg' \
+                    else save_png(self.svg, self.folder.value, self.png_width.value)
+                with open(fname, 'rb') as f:
+                    data = f.read()
         except (ValueError, OSError) as e:
             self._say(e)
             return
-        self.message.value = 'Saved as <b>{}</b> · <a download="{}" href="{}">Download</a>'.format(
-            html.escape(fname), html.escape(os.path.basename(fname)), _data_uri(data, mime))
+        self.message.value = '{} <a download="{}" href="{}">{}</a>'.format(
+            'Your picture is ready:' if self._web
+            else 'Saved as <b>{}</b> ·'.format(html.escape(fname)),
+            html.escape(os.path.basename(fname)), _data_uri(data, mime),
+            '<b>Download {}</b>'.format(kind.upper()) if self._web else 'Download')
 
     def _uploaded(self, files):
         for f in files:
@@ -822,5 +832,6 @@ class Studio:
 
 
 def studio(example='honeycomb', author=None, **options):
-    """The control panel, starting with an example file: studio('wave')"""
+    """The control panel, starting with an example file: studio('wave').
+    web=True: for a web page, saving gives a download and writes no file"""
     return Studio(example, author, **options)

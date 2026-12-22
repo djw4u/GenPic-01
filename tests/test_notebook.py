@@ -1,8 +1,10 @@
 """Acceptance tests for specs/006-interactive-notebook.md, part gp_notebook"""
 import copy
+import base64
 import gzip
 import json
 import os
+import re
 import shutil
 
 import pytest
@@ -417,23 +419,56 @@ def test_controls_text():
     assert json.loads(s.controls_text.value)['structure']['rows'] == 4
 
 
+# ---- on a web page (spec 006, step 4)
+def test_web_panel_offers_downloads_and_writes_no_pictures(tmp_path):
+    s = Studio('wave', web=True)
+    assert s.folder.layout.display == 'none'
+    s.png_width.value = 300
+    for button, mime, start in ((s.save_button, 'image/svg+xml', b'<?xml'),
+                                (s.png_button, 'image/png', b'\x89PNG')):
+        button.click()
+        name, uri = re.search('download="(.*?)" href="(.*?)"', s.message.value).groups()
+        assert re.fullmatch(r'pic-[0-9-]+[.](svg|png)', name)
+        assert uri.startswith('data:{};base64,'.format(mime))
+        assert base64.b64decode(uri.split(',')[1]).startswith(start)
+        assert 'Saved as' not in s.message.value
+    assert os.listdir(tmp_path) == []
+
+
+def test_web_panel_says_how_long_own_palettes_last():
+    s = Studio('grid', web=True)
+    s.keep_palette_button.click()
+    assert 'until this page is closed' in s.message.value
+
+
 # ================= notebooks
-NOTEBOOKS = ['generate-SVG-01.ipynb', 'generate-SVG-02-examples.ipynb', 'generate-SVG-03-palettes.ipynb']
+ROOT = os.path.dirname(os.path.abspath(nb.__file__))
+NOTEBOOKS = ['genpic-app.ipynb', 'generate-SVG-01.ipynb', 'generate-SVG-02-examples.ipynb', 'generate-SVG-03-palettes.ipynb']
 
 
 @pytest.mark.parametrize('name', NOTEBOOKS)
 def test_run_all_writes_no_files(name, tmp_path):
     """All cells of the notebook run in a fresh copy of the project"""
-    root = os.path.dirname(os.path.abspath(nb.__file__))
-    for f in os.listdir(root):
+    for f in os.listdir(ROOT):
         if f.endswith('.json'):
-            shutil.copy(os.path.join(root, f), tmp_path)
+            shutil.copy(os.path.join(ROOT, f), tmp_path)
     before = {f: (tmp_path / f).read_bytes() for f in os.listdir(tmp_path)}
-    with open(os.path.join(root, name), encoding='utf-8') as f:
+    with open(os.path.join(ROOT, name), encoding='utf-8') as f:
         cells = json.load(f)['cells']
     shell = InteractiveShell.instance()
     code = [''.join(c['source']) for c in cells if c['cell_type'] == 'code']
-    assert len(code) >= 2
+    assert code
     for c in code:
         shell.run_cell(c).raise_error()
     assert {f: (tmp_path / f).read_bytes() for f in os.listdir(tmp_path)} == before
+
+
+def test_binder_uses_the_tested_versions():
+    """binder/requirements.txt names the versions of uv.lock"""
+    with open(os.path.join(ROOT, 'uv.lock'), encoding='utf-8') as f:
+        locked = re.findall(r'name = "(.*?)"\nversion = "(.*?)"', f.read())
+    with open(os.path.join(ROOT, 'binder', 'requirements.txt'), encoding='utf-8') as f:
+        wanted = [tuple(line.split('==')) for line in f.read().split('\n')
+                  if line and not line.startswith('#')]
+    assert {n for n, _ in wanted} == {'ipywidgets', 'lxml', 'resvg-py', 'voila'}
+    assert set(wanted) <= set(locked)

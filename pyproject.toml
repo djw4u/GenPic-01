@@ -18,6 +18,7 @@ dev = [
     "jupyter>=1.1.1",
     "pytest>=9.2.0",
     "resvg-py>=0.5",        # PNG export
+    "voila>=0.5.14",        # shows genpic-app.ipynb as a web page
 ]
 
 # plain scripts and a notebook in one directory, no installable package (yet)
