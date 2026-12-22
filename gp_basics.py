@@ -4,9 +4,11 @@ import gzip
 import json
 import os
 import random
+import re
 from datetime import datetime
 from math import sin, cos, pi, isfinite
 from random import randint, choice
+from xml.sax.saxutils import quoteattr
 
 from lxml import etree
 
@@ -166,10 +168,6 @@ def random_randrange(values, rng=random):
     return rng.randrange(*values)
 
 
-def random_sample(values, rng=random):
-    return rng.sample(*values)
-
-
 def fifo_loop(seq):
     """Return the first value and move it to the end (endless loop)"""
     result = seq.pop(0)
@@ -182,7 +180,6 @@ def fifo_loop(seq):
 RM_FUNCTION = {'random_randint': random_randint,
                'random_randrange': random_randrange,
                'random_choice': random_choice,
-               'random_sample': random_sample,
                'fifo_loop': fifo_loop}
 
 
@@ -269,7 +266,7 @@ def add_palette(colors, fname=None):
     if not colors or not all(is_color(c) for c in colors):
         raise ValueError('add_palette: not a list of colours: {}'.format(colors))
     palettes = load_json(fname)
-    number = max(int(k) for k in palettes) + 1
+    number = max((int(k) for k in palettes), default=0) + 1
     palettes[str(number)] = colors
     text = '{' + ',\n'.join('"{}": {}'.format(k, json.dumps(v))
                             for k, v in palettes.items()) + '}\n'
@@ -288,13 +285,21 @@ def add_palette(colors, fname=None):
 def palette_to_html(palettes):
     """HTML table of colour swatches; palettes: numbers and/or colour lists"""
     td = ('<td style="background-color:{0};width:70px;height:40px;'
-          'font-size:9px;text-align:center;color:{1}">{0}</td>')
+          'font-size:9px;text-align:center;color:{1}">{2}</td>')
     rows = []
     for p in palettes:
         label, colors = (str(p), get_palette(p)) if isinstance(p, int) else ('-', p)
-        cells = ''.join(td.format(c, 'black' if _light(c) else 'white') for c in colors)
+        cells = ''.join(td.format(c, 'black' if _light(c) else 'white', _label(c))
+                        for c in colors)
         rows.append('<tr><th style="padding-right:8px">{}</th>{}</tr>'.format(label, cells))
     return '<table style="border-collapse:collapse">' + ''.join(rows) + '</table>'
+
+
+def _label(color):
+    """Names get a white label: their brightness is not known here"""
+    if color.startswith('#'):
+        return color
+    return '<span style="background-color:white;color:black">{}</span>'.format(color)
 
 
 def _light(color):
@@ -368,7 +373,7 @@ def build_figure(values):
 
 def figure_to_svg(figure):
     """SVG element string of a figure, attributes sorted by name"""
-    attrs = ' '.join('{}="{}"'.format(k, figure['attrs'][k])
+    attrs = ' '.join('{}={}'.format(k, quoteattr(figure['attrs'][k]))
                      for k in sorted(figure['attrs']))
     return '<{} {}/>'.format(figure['tag'], attrs)
 
@@ -376,7 +381,7 @@ def figure_to_svg(figure):
 #----------------------- json controls (spec 001) -----------------------#
 CONTROLS_FORMAT = 1
 CONTROL_FUNCTIONS = ('random_choice', 'random_randint', 'random_randrange',
-                     'random_sample', 'fifo_loop')
+                     'fifo_loop')
 CONTROL_ATTRIBUTES = ('shape', 'id', 'stroke', 'stroke-opacity', 'stroke-width',
                       'x', 'y', 'width', 'height', 'transform',
                       'x1', 'x2', 'y1', 'y2', 'stroke-linecap',
@@ -410,10 +415,6 @@ def _check_input(name, func, inp):
             range(*args)[0]
         except (IndexError, ValueError):
             fail('range is empty')
-    elif func == 'random_sample':
-        if (len(args) != 2 or not isinstance(args[0], list)
-                or not _is_int(args[1]) or not 0 <= args[1] <= len(args[0])):
-            fail('needs [[population], k] with 0 <= k <= len(population)')
 
 
 COLOR_ATTRIBUTES = ('fill', 'stroke')
@@ -574,10 +575,24 @@ def _possible_values(entry):
         return args
     if func == 'random_randint':
         return args
-    if func == 'random_randrange':
-        r = range(*args)
-        return [r[0], r[-1]]
-    return [list(args[0])]          # random_sample produces a list
+    r = range(*args)                # random_randrange
+    return [r[0], r[-1]]
+
+
+LINECAPS = ('butt', 'round', 'square')
+# characters XML 1.0 does not allow
+_NOT_XML = re.compile('[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
+# a positive SVG length: number and optional unit
+_LENGTH = re.compile(r'([0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:px|in|cm|mm|pt|pc|em|ex|%)?')
+
+
+def _is_xml_text(v):
+    return isinstance(v, str) and not _NOT_XML.search(v)
+
+
+def _is_length(v):
+    m = _LENGTH.fullmatch(v) if isinstance(v, str) else None
+    return bool(m) and float(m.group(1)) > 0
 
 
 def _check_figure_values(attributes, provided=()):
@@ -603,6 +618,15 @@ def _check_figure_values(attributes, provided=()):
                 raise ValueError("attribute '{}': {!r} is not positive".format(name, v))
             if name in ('opacity', 'stroke-opacity') and not 0 <= v <= 1:
                 raise ValueError("attribute '{}': {!r} is outside 0 ... 1".format(name, v))
+            if name == 'stroke-width' and v < 0:
+                raise ValueError("attribute '{}': {!r} is negative".format(name, v))
+    for name, ok, what in (('id', lambda v: v and _is_xml_text(v), 'a text usable as id'),
+                           ('stroke-linecap', lambda v: v in LINECAPS,
+                            'one of {}'.format(', '.join(LINECAPS)))):
+        if name in attributes:
+            for v in _possible_values(attributes[name]):
+                if not ok(v):
+                    raise ValueError("attribute '{}': {!r} is not {}".format(name, v, what))
 
 
 def load_controls(fname, palette_file=None):
@@ -765,11 +789,12 @@ def _check_canvas(canvas, source=None):
                 raise ValueError('canvas.{}: must be a positive number'.format(key))
         elif key == 'size':
             if not (isinstance(v, list) and len(v) == 2
-                    and all(isinstance(e, str) for e in v)):
-                raise ValueError('canvas.size: must be two strings, e.g. ["21in", "21in"]')
+                    and all(_is_length(e) for e in v)):
+                raise ValueError('canvas.size: must be two lengths, e.g. ["21in", "21in"]')
         elif key == 'copyright':
-            if not isinstance(v, str):
-                raise ValueError('canvas.copyright: must be a string')
+            if not _is_xml_text(v):
+                raise ValueError('canvas.copyright: must be a string without '
+                                 'control characters')
         elif key == 'background':
             if not isinstance(v, dict):
                 raise ValueError('canvas.background: must be an object')
@@ -782,6 +807,9 @@ def _check_canvas(canvas, source=None):
                     ok = is_color(bv)
                 elif bkey in BACKGROUND_NUMBERS:
                     ok = _is_num(bv)
+                    if ok and (bv < 0 or bkey != 'stroke-width' and bv > 1):
+                        raise ValueError('canvas.background.{}: {} is out of range'
+                                         .format(bkey, bv))
                 else:
                     raise ValueError('canvas.background.{}: unknown key'.format(bkey))
                 if not ok:
@@ -795,7 +823,7 @@ def _check_structure(structure, shapes):
     if not isinstance(structure, dict):
         raise ValueError('structure: must be an object')
     kind = structure.get('type')
-    if kind not in STRUCTURE_KEYS:
+    if not isinstance(kind, str) or kind not in STRUCTURE_KEYS:
         raise ValueError('structure.type: must be one of {}'.format(sorted(STRUCTURE_KEYS)))
     required, optional = STRUCTURE_KEYS[kind]
     for key in structure:
@@ -863,6 +891,9 @@ def _placements(structure, canvas, rng):
         x0, y0, x1, y1 = structure.get('area', whole)
         rows, cols = structure['rows'], structure['columns']
         w, h = (x1 - x0) / cols, (y1 - y0) / rows
+        if not (_clean(w) and _clean(h)):
+            raise ValueError('structure grid: cells are too small, coordinates '
+                             'have 2 decimals; use a larger canvas or fewer cells')
         return [{'x': _clean(x0 + c * w), 'y': _clean(y0 + r * h),
                  'width': _clean(w), 'height': _clean(h)}
                 for r in range(rows) for c in range(cols)]

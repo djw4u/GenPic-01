@@ -136,6 +136,11 @@ Names are proposals; all live in `gp_basics.py` for now.
    expects `ValueError` and checks that the message names the attribute.
 10. The notebook still runs from top to bottom.
 
+## Later changes
+
+- `random_sample` was removed: it returns a list, which no attribute can use.
+  Four functions remain.
+
 ## Open points
 
 - Circle size: the JSON style uses `height` as radius, the tuple style uses

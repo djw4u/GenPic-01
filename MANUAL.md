@@ -58,7 +58,7 @@ show one structure each. Copy one and change it.
 | Key | Required | Meaning |
 |---|---|---|
 | `format` | yes | Always `1`. |
-| `seed` | no | Integer. Missing: `load_controls` chooses one and it is stored in the picture. Controls built in Python need one. |
+| `seed` | no | Integer; the sign makes no difference to the figures. Missing: `load_controls` chooses one and it is stored in the picture. Controls built in Python need one. |
 | `canvas` | no | Size, background, copyright (below). |
 | `structure` | no | How many figures and where (below). Default: 50 random figures. |
 | `attributes` | yes | How each figure attribute is chosen. |
@@ -76,7 +76,6 @@ list holding one list:
 | `random_choice` | `[[a, b, c]]` | one of the values |
 | `random_randint` | `[[min, max]]` | an integer, both ends included |
 | `random_randrange` | `[[start, stop, step]]` | like Python's `range`, stop excluded |
-| `random_sample` | `[[[values], k]]` | a list of `k` values |
 | `fifo_loop` | `[[a, b, c]]` | `a, b, c, a, b, …` in turn, figure by figure |
 
 To fix a value, use `random_choice` with one value: `[["round"]]`.
@@ -116,7 +115,9 @@ Attributes a shape does not use are ignored, so one file can mix shapes.
 }
 ```
 
-`width`/`height` are the drawing coordinates, `size` the printed size. All
+`width`/`height` are the drawing coordinates, `size` the printed size (a
+number with an optional unit such as `in`, `cm`, `px`). Computed coordinates
+are rounded to 2 decimals, so use a canvas of about 100, not 1. All
 keys are optional; the values above are the defaults (no copyright by
 default). The copyright is written bottom left with the creation timestamp
 appended.
@@ -139,6 +140,8 @@ out.
   default the whole canvas. `centre`: `[x, y]`, default the canvas centre.
 - For `spiral` and `circles`, `width` and `height` still come from
   `attributes`.
+- `max_r` is a limit the rings do not reach: they start at `min_r` and step by
+  `(max_r - min_r) / rings`. 6 rings from 6 to 48 end at 41.
 - `lines` needs `shape` to be only `line`; `grid`, `spiral` and `circles`
   do not accept `line`.
 - `"shuffle": true` on any structure draws the figures in random order.

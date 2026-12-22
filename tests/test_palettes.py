@@ -341,3 +341,16 @@ def test_own_palette_file_is_used_everywhere(tmp_path):
 def test_unknown_palette_when_resolving_names_attribute():
     with pytest.raises(ValueError, match="'fill'.*553"):
         make_picture(controls(fill=ref({'palette': 553})), WHEN)
+
+
+def test_add_palette_starts_an_empty_file(tmp_path):
+    pal = small_file(tmp_path)
+    assert add_palette(['navy'], pal) == 1
+    assert load_palettes(pal) == {1: ['navy']}
+
+
+def test_named_colours_are_readable_in_html():
+    """names have their own white label, whatever the swatch colour is"""
+    html = palette_to_html([['black']])
+    assert 'background-color:black' in html
+    assert '<span style="background-color:white;color:black">black</span>' in html

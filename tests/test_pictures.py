@@ -305,3 +305,36 @@ def test_numbers_must_be_finite(value):
     with pytest.raises(ValueError, match='centre'):
         controls({'type': 'spiral', 'count': 3, 'rotations': 1, 'length': 9,
                   'centre': [value, 0]})
+
+
+# values that would give an invalid or empty SVG
+@pytest.mark.parametrize('kwargs, name', [
+    ({'id': ch('')}, "'id'"),
+    ({'id': ch(None)}, "'id'"),
+    ({'id': ch('a\x0bb')}, "'id'"),
+    ({'id': {'func': 'random_sample', 'input': [[['a', 'b'], 1]]}}, "'id'.*random_sample"),
+    ({'stroke-linecap': ch('rond')}, "'stroke-linecap'"),
+    ({'stroke-width': ch(-3)}, "'stroke-width'"),
+    ({'canvas': {'background': {'opacity': 5}}}, 'canvas.background.opacity'),
+    ({'canvas': {'background': {'stroke-opacity': -0.1}}}, 'canvas.background.stroke-opacity'),
+    ({'canvas': {'background': {'stroke-width': -1}}}, 'canvas.background.stroke-width'),
+    ({'canvas': {'size': ['', '21in']}}, 'canvas.size'),
+    ({'canvas': {'size': ['21in', 'abc']}}, 'canvas.size'),
+    ({'canvas': {'size': ['0in', '21in']}}, 'canvas.size'),
+    ({'canvas': {'copyright': 'a\x0bb'}}, 'canvas.copyright'),
+    ({'structure': {'type': []}}, 'structure.type'),
+])
+def test_values_that_break_the_svg_are_refused(kwargs, name):
+    with pytest.raises(ValueError, match=name):
+        controls(**kwargs)
+
+
+@pytest.mark.parametrize('size', ['21in', '100', '12.5cm', '.5in', '100%', '300px'])
+def test_valid_sizes(size):
+    controls(canvas={'size': [size, size]})
+
+
+def test_grid_cells_too_small_to_draw():
+    c = controls({'type': 'grid', 'rows': 1, 'columns': 250}, {'width': 1, 'height': 1})
+    with pytest.raises(ValueError, match='structure.*too small'):
+        generate_picture(c)

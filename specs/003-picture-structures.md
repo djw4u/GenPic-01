@@ -78,6 +78,9 @@ names in `attributes`, and the controls need not contain them.
 
 - `canvas` or `structure` has an unknown key, or a value of the wrong type
 - `canvas.width`/`height` are not positive numbers
+- `canvas.size` is not two positive lengths (number, optional SVG unit)
+- a background opacity is outside 0 … 1 or its `stroke-width` is negative
+- `canvas.copyright` holds characters XML does not allow
 - `structure.type` is not one of the five
 - counts (`count`, `rows`, `columns`, `rings`, `points_per_ring`,
   `origins`) are not positive integers

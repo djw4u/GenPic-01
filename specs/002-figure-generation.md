@@ -102,9 +102,12 @@ as JSON, and turn into lxml elements later.
   `stroke-opacity`, `stroke-width` can produce a value that is not a finite
   number (`NaN` and `Infinity` are refused, also in spec 003)
 - `opacity` or `stroke-opacity` can produce a value outside 0 … 1
+- `stroke-width` can produce a negative number
+- `stroke-linecap` can produce something other than `butt`, `round`, `square`
+- `id` can produce something that is not a non-empty text allowed in XML
 
 "Can produce" means: one of the listed values (for `random_choice`,
-`fifo_loop`, `random_sample`) or the range ends (for `random_randint`,
+`fifo_loop`) or the range ends (for `random_randint`,
 `random_randrange`) breaks the rule.
 
 ## Functions

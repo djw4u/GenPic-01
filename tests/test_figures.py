@@ -150,3 +150,8 @@ def test_valid_line_and_rect_controls(tmp_path):
     load_controls(write(tmp_path, {**BASE, **LINE, 'shape': ch('rect', 'line'),
                                    'opacity': ch(0, 1),
                                    'width': {'func': 'random_randrange', 'input': [[1, 10, 3]]}}))
+
+
+def test_figure_to_svg_escapes_values():
+    e = etree.fromstring(figure_to_svg(build_figure(box('rect', id='a"&<b'))))
+    assert e.get('id') == 'a"&<b'
