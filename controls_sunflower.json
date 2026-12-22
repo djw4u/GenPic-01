@@ -1,0 +1,114 @@
+{
+  "format": 1,
+  "seed": 21,
+  "canvas": {
+    "background": {
+      "fill": "#14213D"
+    },
+    "copyright": "© d-j-w, Hamburg 2026"
+  },
+  "structure": {
+    "type": "sunflower",
+    "count": 420,
+    "max_r": 46
+  },
+  "attributes": {
+    "shape": {
+      "func": "random_choice",
+      "input": [
+        [
+          "star",
+          "ngon",
+          "ellipse"
+        ]
+      ]
+    },
+    "width": {
+      "func": "random_choice",
+      "input": [
+        [
+          2.5,
+          3.5,
+          4.5
+        ]
+      ]
+    },
+    "height": {
+      "func": "random_choice",
+      "input": [
+        [
+          2.5,
+          3.5
+        ]
+      ]
+    },
+    "spikes": {
+      "func": "random_choice",
+      "input": [
+        [
+          5,
+          6,
+          8
+        ]
+      ]
+    },
+    "sides": {
+      "func": "random_choice",
+      "input": [
+        [
+          5,
+          6,
+          8
+        ]
+      ]
+    },
+    "transform": {
+      "func": "random_choice",
+      "input": [
+        [
+          0,
+          30,
+          60,
+          90
+        ]
+      ]
+    },
+    "fill": {
+      "func": "random_choice",
+      "input": [
+        [
+          "#FCA311",
+          "#FFD166",
+          "#E85D04",
+          "#F48C06",
+          "#FFF1C1"
+        ]
+      ]
+    },
+    "opacity": {
+      "func": "random_choice",
+      "input": [
+        [
+          0.8,
+          1
+        ]
+      ]
+    },
+    "stroke": {
+      "func": "random_choice",
+      "input": [
+        [
+          "#6A040F"
+        ]
+      ]
+    },
+    "stroke-width": {
+      "func": "random_choice",
+      "input": [
+        [
+          0.1
+        ]
+      ]
+    }
+  }
+}

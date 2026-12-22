@@ -37,7 +37,8 @@ svg = make_picture(controls)   # identical, except the copyright timestamp
 ```
 
 The example files `controls_grid.json`, `controls_random.json`,
-`controls_spiral.json`, `controls_circles.json` and `controls_lines.json`
+`controls_spiral.json`, `controls_circles.json`, `controls_lines.json`,
+`controls_honeycomb.json`, `controls_wave.json` and `controls_sunflower.json`
 show one structure each. Copy one and change it.
 
 ## The controls file
@@ -84,13 +85,16 @@ Attribute names:
 
 | Attribute | Used by | Meaning |
 |---|---|---|
-| `shape` (required) | all | `rect`, `circle`, `polygon` (triangle), `line` |
-| `x`, `y`, `width`, `height` | rect, circle, polygon | the figure's box (top-left corner and size) |
-| `transform` | rect, polygon | rotation angle in degrees around the box centre |
+| `shape` (required) | all | `rect`, `circle`, `polygon` (triangle), `line`, `ellipse`, `ngon`, `star`, `arc` |
+| `x`, `y`, `width`, `height` | all except line | the figure's box (top-left corner and size) |
+| `transform` | all except circle | rotation angle in degrees around the box centre (line: only in structures that place it) |
+| `sides` | ngon | number of corners, 3 or more; default 6 |
+| `spikes`, `inner` | star | number of spikes, 3 or more, default 5; inner radius as part of the outer one (0 … 1), default 0.4 |
+| `sweep` | arc | length of the arc in degrees, up to 360; default 180 |
 | `x1`, `y1`, `x2`, `y2` | line | start and end point |
-| `fill`, `opacity` | rect, circle, polygon | colour and opacity (0 … 1) |
+| `fill`, `opacity` | all except line and arc | colour and opacity (0 … 1) |
 | `stroke`, `stroke-width`, `stroke-opacity` | all | outline |
-| `stroke-linecap` | line | `butt`, `round`, `square` |
+| `stroke-linecap` | line, arc | `butt`, `round`, `square` |
 | `id` | all | element id; default `f1`, `f2`, … |
 
 Attributes a shape does not use are ignored, so one file can mix shapes.
@@ -101,7 +105,15 @@ Attributes a shape does not use are ignored, so one file can mix shapes.
 - **circle** is the largest circle that fits, centred.
 - **polygon** is the largest equilateral triangle that fits, flat side on
   top, point down, centred.
-- **line** has no box; it goes from `x1, y1` to `x2, y2`.
+- **ellipse** fills the box.
+- **ngon** is the largest regular polygon that fits, corner on top, centred.
+- **star** is the largest star that fits, spike on top, centred.
+- **arc** is an open line on the largest circle that fits, its middle on
+  top. It needs a `stroke` to be visible.
+- **line** goes from `x1, y1` to `x2, y2` with the structures `random` and
+  `lines`. All other structures place it like a box: it is as long as
+  `width` (in `grid` and `honeycomb` the cell width), runs through the box
+  centre and is turned by `transform`. It needs no `height`.
 
 ### Canvas
 
@@ -135,15 +147,17 @@ out.
 | `spiral` | `count`, `rotations`, `length`, optional `centre` | box centre on spiral points, from the middle out |
 | `circles` | `rings`, `points_per_ring`, `min_r`, `max_r`, optional `centre` | box centre on ring points, inner ring first |
 | `lines` | `count`, `origins`, optional `origin_area`, `target_area` | `x1` … `y2`: lines from a few random start points to random end points |
+| `honeycomb` | `rows`, `columns`, optional `area` | `x`, `y`, `width`, `height` of each cell; every second row is shifted. `ngon` with 6 sides fills the cells |
+| `wave` | `columns`, `waves`, `amplitude`, optional `rows` (default 1), `area` | box centre on sine lines, `columns` figures per row |
+| `sunflower` | `count`, `max_r`, optional `centre` | box centre, evenly spread in a circle, from the middle out |
 
 - `area`, `origin_area`, `target_area`: `[x_min, y_min, x_max, y_max]`,
   default the whole canvas. `centre`: `[x, y]`, default the canvas centre.
-- For `spiral` and `circles`, `width` and `height` still come from
-  `attributes`.
-- `max_r` is a limit the rings do not reach: they start at `min_r` and step by
+- For `spiral`, `circles`, `wave` and `sunflower`, `width` and `height` still
+  come from `attributes`.
+- In `circles`, `max_r` is a limit the rings do not reach: they start at `min_r` and step by
   `(max_r - min_r) / rings`. 6 rings from 6 to 48 end at 41.
-- `lines` needs `shape` to be only `line`; `grid`, `spiral` and `circles`
-  do not accept `line`.
+- `lines` needs `shape` to be only `line`.
 - `"shuffle": true` on any structure draws the figures in random order.
 
 ### Colours and palettes
@@ -238,6 +252,7 @@ first, then tested in `tests/`, then built in `gp_basics.py`.
 | `002-figure-generation.md` | shapes and the box model |
 | `003-picture-structures.md` | canvas, structures, saving and remaking pictures |
 | `004-palettes.md` | colours and palette references |
+| `005-more-shapes-and-structures.md` | ellipse, ngon, star, arc; honeycomb, wave, sunflower; lines in structures |
 
 `uv run pytest` runs all tests.
 

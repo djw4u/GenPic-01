@@ -275,19 +275,6 @@ def test_example_files(name):
     assert len(root) > 3
 
 
-# line figures have no box, so structures that place boxes cannot place them
-@pytest.mark.parametrize('structure', [
-    {'type': 'grid', 'rows': 2, 'columns': 2},
-    {'type': 'spiral', 'count': 3, 'rotations': 1, 'length': 9},
-    {'type': 'circles', 'rings': 1, 'points_per_ring': 3, 'min_r': 1, 'max_r': 3},
-])
-@pytest.mark.parametrize('shapes', [['line'], ['rect', 'line']])
-def test_box_structures_reject_lines(structure, shapes):
-    with pytest.raises(ValueError, match='structure {}: .*line'.format(structure['type'])):
-        controls(structure, shape=ch(*shapes),
-                 x1=ch(0), y1=ch(0), x2=ch(5), y2=ch(5))
-
-
 def test_missing_seed_gives_clear_error():
     c = controls({'type': 'random', 'count': 2})
     del c['seed']

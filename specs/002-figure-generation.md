@@ -152,4 +152,4 @@ replaces them.
   smaller and centred). There are no saved pictures made with the JSON
   style, so nothing is lost.
 - Triangle direction: point down as today. A point-up option, or other
-  polygons, can come later as new shapes.
+  polygons, can come later as new shapes (done in spec 005).

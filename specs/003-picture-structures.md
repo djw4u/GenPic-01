@@ -72,6 +72,8 @@ names in `attributes`, and the controls need not contain them.
 - Optional `"shuffle": true` on any structure draws the figures in random
   (seeded) order, as the notebook's "new order of elements" cell did.
 
+`line` in `grid`, `spiral` and `circles`, and more structures: spec 005.
+
 ## Validation (added)
 
 `validate_controls` raises `ValueError` naming the key when:
@@ -87,8 +89,6 @@ names in `attributes`, and the controls need not contain them.
 - an area is not four numbers with min < max
 - `min_r` > `max_r`, or `rotations`/`length` are not positive numbers
 - `lines` is used with a shape other than `line`
-- `grid`, `spiral` or `circles` is used with shape `line` (a line has no box
-  to place)
 - the spec 002 "required geometry" check now counts what the structure
   sets: a grid needs no `x`, `y`, `width`, `height` in `attributes`; spiral
   and circles need `width`, `height` but no `x`, `y`; lines needs no

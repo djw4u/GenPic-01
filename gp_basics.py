@@ -6,7 +6,7 @@ import os
 import random
 import re
 from datetime import datetime
-from math import sin, cos, pi, isfinite
+from math import sin, cos, pi, radians, sqrt, isfinite
 from random import randint, choice
 from xml.sax.saxutils import quoteattr
 
@@ -19,7 +19,7 @@ MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 #-------------------------- CONSTANTS -------------------#
 ##########################################################
 # supported figures
-FIGURES = ('rect', 'circle', 'polygon', 'line')
+FIGURES = ('rect', 'circle', 'polygon', 'line', 'ellipse', 'ngon', 'star', 'arc')
 
 #--------------------------file function------------------------------#
 def timestamp():
@@ -125,6 +125,38 @@ def circles(nr_of_cir, min_r, max_r, nr_of_points):
     for s in range(nr_of_cir):
         points += circle_points( min_r + s * dr, nr_of_points)
     return points
+
+
+def honeycomb_cells(rows, columns, area):
+    """Boxes (x, y, w, h) of the largest honeycomb that fits the area, centred,
+    row by row; every second row is shifted by half a cell. A regular hexagon
+    with a corner on top fills its box, neighbours share edges."""
+    x0, y0, x1, y1 = area
+    wide = columns + (0.5 if rows > 1 else 0)       # in cell widths
+    high = 0.75 * (rows - 1) + 1                    # in cell heights
+    w = min((x1 - x0) / wide, (y1 - y0) / high * SIN60)
+    h = w / SIN60
+    left = (x0 + x1 - wide * w) / 2
+    top = (y0 + y1 - high * h) / 2
+    return [(left + (c + r % 2 / 2) * w, top + 0.75 * r * h, w, h)
+            for r in range(rows) for c in range(columns)]
+
+
+def wave_points(rows, columns, waves, amplitude, area):
+    """Points on sine waves across the area, one wave line per row, first up"""
+    x0, y0, x1, y1 = area
+    return [(x0 + (c + 0.5) / columns * (x1 - x0),
+             y0 + (r + 0.5) / rows * (y1 - y0)
+             - amplitude * sin(2 * pi * waves * (c + 0.5) / columns))
+            for r in range(rows) for c in range(columns)]
+
+
+def sunflower_points(nr_of_points, max_r):
+    """Evenly spread points in a circle, placed like sunflower seeds"""
+    golden_angle = pi * (3 - sqrt(5))
+    return [polar2cartesian(max_r * sqrt((i + 0.5) / nr_of_points), i * golden_angle)
+            for i in range(nr_of_points)]
+
 
 def get_random_border_point(start_x=0, end_x=100, start_y=0, end_y=100):
     """return a Point which lays on the border of the picture
@@ -318,12 +350,20 @@ FILL_ATTRIBUTES = STROKE_ATTRIBUTES + ('fill', 'opacity')
 LINE_ATTRIBUTES = STROKE_ATTRIBUTES + ('stroke-linecap',)
 BOX_ATTRIBUTES = ('x', 'y', 'width', 'height')
 LINE_POINTS = ('x1', 'y1', 'x2', 'y2')
+# shapes drawn inside a box; an arc is an open line but has a box, too
+BOX_SHAPES = ('rect', 'circle', 'polygon', 'ellipse', 'ngon', 'star', 'arc')
+# spec 005: values of the new shapes when the controls do not give them
+SHAPE_DEFAULTS = {'sides': 6, 'spikes': 5, 'inner': 0.4, 'sweep': 180}
 
 
 def fmt_num(v):
     """Round a computed number to 2 decimals, no trailing zeros"""
     v = round(float(v), 2)
     return str(int(v)) if v.is_integer() else str(v)
+
+
+def _shape_value(values, name):
+    return values.get(name, SHAPE_DEFAULTS[name])
 
 
 def _rotation(values):
@@ -344,14 +384,45 @@ def triangle_in_box(x, y, w, h):
     return ((x0, y0), (x0 + side, y0), (x0 + side / 2, y0 + th))
 
 
+def corners_in_box(radii, x, y, w, h):
+    """Corners at equal angles, first one on top, with the given distances from
+    the middle; scaled to the largest size that fits and centred in the box"""
+    n = len(radii)
+    ps = [polar2cartesian(r, 2 * pi * i / n - pi / 2) for i, r in enumerate(radii)]
+    (x0, x1), (y0, y1) = ((min(c), max(c)) for c in zip(*ps))
+    scale = min(w / (x1 - x0), h / (y1 - y0))
+    return [(x + w / 2 + (px - (x0 + x1) / 2) * scale,
+             y + h / 2 + (py - (y0 + y1) / 2) * scale) for px, py in ps]
+
+
+def arc_path(sweep, x, y, w, h):
+    """Arc of sweep degrees on the largest circle in the box, its middle on top.
+    Drawn as two halves, so that a full circle works as well."""
+    radius = min(w, h) / 2
+    ps = []
+    for angle in (-90 - sweep / 2, -90, -90 + sweep / 2):
+        px, py = polar2cartesian(radius, radians(angle))
+        ps.append(fmt_num(x + w / 2 + px) + ' ' + fmt_num(y + h / 2 + py))
+    half = ' A {0} {0} 0 0 1 '.format(fmt_num(radius))
+    return 'M ' + half.join(ps)
+
+
+def line_in_box(x, y, w, h, angle=0):
+    """End points of a line as long as the box is wide, through the box centre,
+    rotated by angle degrees like SVG rotate()"""
+    cx, cy = x + w / 2, y + h / 2
+    dx, dy = polar2cartesian(w / 2, radians(angle))
+    return dict(zip(LINE_POINTS, map(_clean, (cx - dx, cy - dy, cx + dx, cy + dy))))
+
+
 def build_figure(values):
-    """Turn one figure's chosen values into {'tag': shape, 'attrs': {...}}
-    following the box model of spec 002. No randomness."""
-    shape = values['shape']
+    """Turn one figure's chosen values into {'tag': svg tag, 'attrs': {...}}
+    following the box model of specs 002 and 005. No randomness."""
+    shape = tag = values['shape']
     if shape == 'line':
         geometry = {k: str(values[k]) for k in LINE_POINTS}
         style_keys = LINE_ATTRIBUTES
-    elif shape in ('rect', 'circle', 'polygon'):
+    elif shape in BOX_SHAPES:
         x, y, w, h = (values[k] for k in BOX_ATTRIBUTES)
         if shape == 'rect':
             geometry = {k: str(values[k]) for k in BOX_ATTRIBUTES}
@@ -359,16 +430,33 @@ def build_figure(values):
         elif shape == 'circle':
             geometry = {'cx': fmt_num(x + w / 2), 'cy': fmt_num(y + h / 2),
                         'r': fmt_num(min(w, h) / 2)}
-        else:
-            geometry = {'points': ' '.join(fmt_num(px) + ',' + fmt_num(py)
-                                           for px, py in triangle_in_box(x, y, w, h))}
+        elif shape == 'ellipse':
+            geometry = {'cx': fmt_num(x + w / 2), 'cy': fmt_num(y + h / 2),
+                        'rx': fmt_num(w / 2), 'ry': fmt_num(h / 2)}
             geometry.update(_rotation(values))
-        style_keys = FILL_ATTRIBUTES
+        elif shape == 'arc':
+            tag = 'path'
+            geometry = {'d': arc_path(_shape_value(values, 'sweep'), x, y, w, h),
+                        'fill': 'none'}
+            geometry.update(_rotation(values))
+        else:
+            tag = 'polygon'
+            if shape == 'polygon':
+                corners = triangle_in_box(x, y, w, h)
+            elif shape == 'ngon':
+                corners = corners_in_box([1] * _shape_value(values, 'sides'), x, y, w, h)
+            else:
+                corners = corners_in_box([1, _shape_value(values, 'inner')]
+                                         * _shape_value(values, 'spikes'), x, y, w, h)
+            geometry = {'points': ' '.join(fmt_num(px) + ',' + fmt_num(py)
+                                           for px, py in corners)}
+            geometry.update(_rotation(values))
+        style_keys = LINE_ATTRIBUTES if shape == 'arc' else FILL_ATTRIBUTES
     else:
         raise ValueError('unsupported shape: {}'.format(shape))
     attrs = dict(geometry)
     attrs.update({k: str(values[k]) for k in style_keys if k in values})
-    return {'tag': shape, 'attrs': attrs}
+    return {'tag': tag, 'attrs': attrs}
 
 
 def figure_to_svg(figure):
@@ -385,7 +473,7 @@ CONTROL_FUNCTIONS = ('random_choice', 'random_randint', 'random_randrange',
 CONTROL_ATTRIBUTES = ('shape', 'id', 'stroke', 'stroke-opacity', 'stroke-width',
                       'x', 'y', 'width', 'height', 'transform',
                       'x1', 'x2', 'y1', 'y2', 'stroke-linecap',
-                      'fill', 'opacity')
+                      'fill', 'opacity') + tuple(SHAPE_DEFAULTS)
 
 
 def _is_int(v):
@@ -600,10 +688,11 @@ def _check_figure_values(attributes, provided=()):
     provided: attributes set by the structure (spec 003)"""
     shapes = set(attributes['shape']['input'][0])
     needed = []
-    if shapes & {'rect', 'circle', 'polygon'}:
+    if shapes & set(BOX_SHAPES):
         needed += BOX_ATTRIBUTES
     if 'line' in shapes:
-        needed += LINE_POINTS
+        # structures that place boxes turn the box into a line (spec 005)
+        needed += ('width',) if 'x' in provided else LINE_POINTS
     for name in needed:
         if name not in attributes and name not in provided:
             raise ValueError("attribute '{}': required for shapes {}".format(
@@ -622,7 +711,13 @@ def _check_figure_values(attributes, provided=()):
                 raise ValueError("attribute '{}': {!r} is negative".format(name, v))
     for name, ok, what in (('id', lambda v: v and _is_xml_text(v), 'a text usable as id'),
                            ('stroke-linecap', lambda v: v in LINECAPS,
-                            'one of {}'.format(', '.join(LINECAPS)))):
+                            'one of {}'.format(', '.join(LINECAPS))),
+                           ('sides', lambda v: _is_int(v) and v >= 3, 'an integer >= 3'),
+                           ('spikes', lambda v: _is_int(v) and v >= 3, 'an integer >= 3'),
+                           ('inner', lambda v: _is_num(v) and 0 < v <= 1,
+                            'a number above 0, at most 1'),
+                           ('sweep', lambda v: _is_num(v) and 0 < v <= 360,
+                            'an angle above 0, at most 360')):
         if name in attributes:
             for v in _possible_values(attributes[name]):
                 if not ok(v):
@@ -767,12 +862,17 @@ STRUCTURE_KEYS = {
     'spiral':  (('count', 'rotations', 'length'), ('centre',)),
     'circles': (('rings', 'points_per_ring', 'min_r', 'max_r'), ('centre',)),
     'lines':   (('count', 'origins'), ('origin_area', 'target_area')),
+    'honeycomb': (('rows', 'columns'), ('area',)),
+    'wave':    (('columns', 'waves', 'amplitude'), ('rows', 'area')),
+    'sunflower': (('count', 'max_r'), ('centre',)),
 }
 COUNT_KEYS = ('count', 'rows', 'columns', 'rings', 'points_per_ring', 'origins')
 AREA_KEYS = ('area', 'origin_area', 'target_area')
 # figure attributes each structure sets ('x', 'y' via the box centre)
 STRUCTURE_SETS = {'random': (), 'grid': BOX_ATTRIBUTES, 'spiral': ('x', 'y'),
-                  'circles': ('x', 'y'), 'lines': LINE_POINTS}
+                  'circles': ('x', 'y'), 'lines': LINE_POINTS,
+                  'honeycomb': BOX_ATTRIBUTES, 'wave': ('x', 'y'),
+                  'sunflower': ('x', 'y')}
 
 
 def _is_num(v):
@@ -843,7 +943,7 @@ def _check_structure(structure, shapes):
         if key == 'centre' and not (isinstance(v, list) and len(v) == 2
                                     and all(_is_num(e) for e in v)):
             raise ValueError('structure.centre: must be [x, y]')
-        if key in ('rotations', 'length') and not (_is_num(v) and v > 0):
+        if key in ('rotations', 'length', 'waves', 'amplitude') and not (_is_num(v) and v > 0):
             raise ValueError('structure.{}: must be a positive number'.format(key))
         if key in ('min_r', 'max_r') and not (_is_num(v) and v >= 0):
             raise ValueError('structure.{}: must be a number >= 0'.format(key))
@@ -851,11 +951,10 @@ def _check_structure(structure, shapes):
             raise ValueError('structure.shuffle: must be true or false')
     if kind == 'circles' and structure['min_r'] > structure['max_r']:
         raise ValueError('structure.min_r: must not be larger than max_r')
+    if kind == 'sunflower' and structure['max_r'] == 0:
+        raise ValueError('structure.max_r: must be a positive number')
     if kind == 'lines' and shapes != {'line'}:
         raise ValueError("structure lines: shape must produce only 'line'")
-    if kind in ('grid', 'spiral', 'circles') and 'line' in shapes:
-        raise ValueError("structure {}: shape must not produce 'line', "
-                         "lines have no box to place".format(kind))
     return STRUCTURE_SETS[kind]
 
 
@@ -887,22 +986,31 @@ def _placements(structure, canvas, rng):
     centre = structure.get('centre', [canvas['width'] / 2, canvas['height'] / 2])
     if kind == 'random':
         return [{} for _ in range(structure.get('count', DEFAULT_STRUCTURE['count']))]
-    if kind == 'grid':
-        x0, y0, x1, y1 = structure.get('area', whole)
+    if kind in ('grid', 'honeycomb'):
+        area = x0, y0, x1, y1 = structure.get('area', whole)
         rows, cols = structure['rows'], structure['columns']
-        w, h = (x1 - x0) / cols, (y1 - y0) / rows
-        if not (_clean(w) and _clean(h)):
-            raise ValueError('structure grid: cells are too small, coordinates '
-                             'have 2 decimals; use a larger canvas or fewer cells')
-        return [{'x': _clean(x0 + c * w), 'y': _clean(y0 + r * h),
-                 'width': _clean(w), 'height': _clean(h)}
-                for r in range(rows) for c in range(cols)]
+        if kind == 'grid':
+            w, h = (x1 - x0) / cols, (y1 - y0) / rows
+            cells = [(x0 + c * w, y0 + r * h, w, h)
+                     for r in range(rows) for c in range(cols)]
+        else:
+            cells = honeycomb_cells(rows, cols, area)
+        if not (_clean(cells[0][2]) and _clean(cells[0][3])):
+            raise ValueError('structure {}: cells are too small, coordinates have '
+                             '2 decimals; use a larger canvas or fewer cells'.format(kind))
+        return [dict(zip(BOX_ATTRIBUTES, map(_clean, cell))) for cell in cells]
+    if kind == 'wave':
+        return [{'centre': p} for p in wave_points(
+            structure.get('rows', 1), structure['columns'], structure['waves'],
+            structure['amplitude'], structure.get('area', whole))]
     if kind == 'spiral':
         points = spiral_points(structure['rotations'], structure['length'],
                                structure['count'])
     elif kind == 'circles':
         points = circles(structure['rings'], structure['min_r'],
                          structure['max_r'], structure['points_per_ring'])
+    elif kind == 'sunflower':
+        points = sunflower_points(structure['count'], structure['max_r'])
     else:   # lines
         origins = [_random_point(structure.get('origin_area', whole), rng)
                    for _ in range(structure['origins'])]
@@ -929,9 +1037,13 @@ def generate_picture(controls, palette_file=None):
         place = dict(place)
         if 'centre' in place:
             cx, cy = place.pop('centre')
+            # a line needs no height
             place['x'] = _clean(cx - values['width'] / 2)
-            place['y'] = _clean(cy - values['height'] / 2)
+            place['y'] = _clean(cy - values.setdefault('height', 0) / 2)
         values.update(place)
+        if values['shape'] == 'line' and 'x' in place:
+            values.update(line_in_box(*(values[k] for k in BOX_ATTRIBUTES),
+                                      values.get('transform', 0)))
         figures.append(build_figure(values))
     if structure.get('shuffle'):
         rng.shuffle(figures)

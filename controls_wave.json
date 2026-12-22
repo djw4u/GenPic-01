@@ -1,0 +1,116 @@
+{
+  "format": 1,
+  "seed": 8,
+  "canvas": {
+    "background": {
+      "fill": "#F7F3E9"
+    },
+    "copyright": "© d-j-w, Hamburg 2026"
+  },
+  "structure": {
+    "type": "wave",
+    "rows": 9,
+    "columns": 44,
+    "waves": 2.5,
+    "amplitude": 5
+  },
+  "attributes": {
+    "shape": {
+      "func": "random_choice",
+      "input": [
+        [
+          "arc",
+          "ellipse",
+          "line"
+        ]
+      ]
+    },
+    "width": {
+      "func": "random_choice",
+      "input": [
+        [
+          3,
+          5,
+          7
+        ]
+      ]
+    },
+    "height": {
+      "func": "random_choice",
+      "input": [
+        [
+          3,
+          5
+        ]
+      ]
+    },
+    "sweep": {
+      "func": "random_choice",
+      "input": [
+        [
+          120,
+          180,
+          270
+        ]
+      ]
+    },
+    "transform": {
+      "func": "random_randrange",
+      "input": [
+        [
+          0,
+          360,
+          15
+        ]
+      ]
+    },
+    "fill": {
+      "func": "random_choice",
+      "input": [
+        [
+          "#264653",
+          "#2A9D8F",
+          "#E9C46A",
+          "#F4A261",
+          "#E76F51"
+        ]
+      ]
+    },
+    "opacity": {
+      "func": "random_choice",
+      "input": [
+        [
+          0.7,
+          0.9
+        ]
+      ]
+    },
+    "stroke": {
+      "func": "random_choice",
+      "input": [
+        [
+          "#264653",
+          "#2A9D8F",
+          "#E76F51"
+        ]
+      ]
+    },
+    "stroke-width": {
+      "func": "random_choice",
+      "input": [
+        [
+          0.3,
+          0.6
+        ]
+      ]
+    },
+    "stroke-linecap": {
+      "func": "random_choice",
+      "input": [
+        [
+          "round"
+        ]
+      ]
+    }
+  }
+}
