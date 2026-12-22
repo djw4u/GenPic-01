@@ -1,8 +1,6 @@
 # Spec 006 — Interactive notebook for other people
 
-Status: **proposed**. Only the English copy (`generate-SVG-01.py`) and its
-manual (`MANUAL-generate-SVG-01.md`) exist. Everything under "Proposals" is
-a suggestion and is not built yet.
+Status: steps 1–3 implemented, step 4 proposed
 Builds on: specs 001–005
 
 ## Purpose
@@ -14,21 +12,19 @@ a picture without writing Python or JSON.
 **Goal:** from opening the notebook to the first own, saved picture without
 editing code.
 
-**Not in scope:** new shapes or structures, a change of the controls format,
-replacing the Python functions. Everything the panel does must also be
+**Not in scope:** new shapes or structures, a change of the controls format
+except for the optional `canvas.author`, replacing the Python functions. Everything the panel does must also be
 possible in code, and existing controls must keep giving the same pictures.
 
-## Starting point: `generate-SVG-01.py`
+## Notebooks
 
-- An English copy of `GPGH02-SVG-Generator.ipynb`: the same 42 cells in the
-  same order with the same code. Only texts, comments and one printed line
-  are translated. The original stays as it is.
-- It is a notebook stored as text in the *py:percent* format: each cell starts
-  with `# %%`. It holds no outputs, so changes are easy to review in git.
-- JupyterLab shows it as a notebook when `jupytext` is available; the manual
-  says how. No dependency was added to the project.
+The German `GPGH02-SVG-Generator.ipynb` stays as it is. For everyone else there
+are three English notebooks: `generate-SVG-01.ipynb` (control panel),
+`generate-SVG-02-examples.ipynb` (code) and `generate-SVG-03-palettes.ipynb`.
+They are stored without outputs. A first version kept them as `.py` text files;
+Jupyter did not open those reliably as notebooks, so they are `.ipynb` now.
 
-## What stands in the way today
+## What stood in the way
 
 | # | Observation | Effect on others |
 |---|---|---|
@@ -57,89 +53,68 @@ installed as a part of `jupyter`.
 Recommended: **A**, and B later if people without Jupyter should use it.
 C and D are not worth their cost at present.
 
-## Proposals
+## Built
 
-### Step 1 — Remove the hurdles (small, useful on its own)
+### Step 1 — Hurdles removed
 
-1. **Author from the controls.** New optional key `canvas.author`. If it is
-   missing, the text stays `Picture by J. Wendt`, so old pictures stay
-   identical. The notebook asks for a name once and uses it for author and
-   copyright.
-2. **Lower `requires-python` to `>=3.10`.**
-3. **README.md** in English: one picture, three commands, link to the manual.
-4. **Save only on request.** The save cell does nothing unless asked to, so
-   "Run all" writes no files.
-5. **Own palettes in an own file**, `my-palettes.json`, ignored by git. The
-   functions already accept a `palette_file`.
+- **Author:** optional key `canvas.author`, a non-empty text. Missing: `J. Wendt`,
+  so old pictures stay identical. In the panel the field starts with this name;
+  another name also replaces the copyright by `© <name> <year>`.
+- **`requires-python` is `>=3.10`.**
+- **`README.md`** with a picture and three commands.
+- **"Run All" writes no files.** Saving needs a button or `SAVE = True`.
+- **Own palettes** go to `my-palettes.json`, ignored by git. `add_palette` starts
+  such a file when it does not exist, but never the supplied one.
 
 ### Step 2 — Control panel
 
-6. **New module `gp_notebook.py`** with `show`, `example` and the panel. The
-   notebook then starts with two lines: `from gp_notebook import *` and
-   `studio()`.
-7. **The panel**, with the picture beside it, redrawn at every change:
+`gp_notebook.py`: `studio()` returns a `Studio`, shown as the panel.
 
-   ```
-   Start from   [ honeycomb  v ]        +----------------------+
-   Structure    [ honeycomb  v ]        |                      |
-     rows       ----o------- 11         |                      |
-     columns    ---o-------- 9          |       picture        |
-   Shapes       [x] ngon [x] star ...   |                      |
-   Colours      [ palette 533 v ] ####  |                      |
-   Background   [ #1E1E2A ]             +----------------------+
-   Seed         [ 5 ] [New picture]     [Save] [Undo] [Show controls]
-   ```
-
-   - The sliders follow the structure: only keys it knows are shown
-     (`STRUCTURE_KEYS`).
-   - **New picture** changes only the seed. The seed stays visible, so a good
-     picture can be found again.
-   - **Save** writes the SVG and shows the file name as a download link.
-   - **Undo** goes back one change.
-   - **Show controls** gives the JSON, as a bridge to working in code.
-8. **Errors in plain words** below the panel instead of a traceback. The
-   messages of `validate_controls` already name the key; the last good picture
-   stays visible.
+- Its state is a pair: the *controls* and the *kept* entries that replace some of
+  them. `Studio.controls` puts both together. Widgets change the state only when
+  a person uses them, so an example file gives exactly its own picture.
+- The first part of the module changes controls without knowing widgets
+  (`with_structure`, `with_shapes`, `with_range`, `with_colours`, `with_seed`, …).
+  Each function returns a changed copy; what a structure or shape needs, such as
+  a size or an outline, is added.
+- Sliders follow the structure and the shapes. A slider for an attribute has two
+  ends; the entry becomes `random_choice` of the steps between them.
+- An invalid state gives a message; the last good picture stays, saving is off.
+- Undo keeps 100 steps; dragging a slider is one step.
 
 ### Step 3 — Choosing and sharing
 
-9. **Contact sheet:** nine variants with nine seeds; click one to go on with
-   it. This suits GenPic best, as choosing is easier than setting values.
-10. **Lock attributes:** keep colours, vary shapes, or the other way round.
-11. **Palette browser** with colour stripes, filtered by number of colours.
-12. **Open a saved picture** by file upload and go on from its controls.
-13. **PNG export** for people who cannot use SVG. Needs a new dependency.
-14. **Three short notebooks** instead of one: *Start*, *Examples*, *Palettes*.
-    The roadmap moves out of the notebook.
+- **Nine variants** with nine seeds.
+- **Keep:** `fixed_values` turns the present values of an attribute into a
+  `fifo_loop` list, so every figure keeps its value under another seed. This
+  needs no change of the format. Positions can be kept with `random` only.
+- **Palettes that change with the seed:** a new seed resolves references to
+  `"random"` and `{"generate": n}` again, unless the colours are kept.
+- **Palette browser**, filter by number of colours, own palettes. Own palettes are
+  written into the controls as plain colours, as their file is not part of GenPic.
+- **Open a saved picture** (`controls_from_svg`).
+- **PNG** with the package `resvg-py`.
+- **Three notebooks**; the roadmap is now in `ROADMAP.md`.
 
-### Step 4 — Without installation (only if the repository becomes public)
+## Proposed: step 4 — Without installation
 
-15. **Start link** for Binder, so that the notebook runs in the browser.
-16. **Voilà page** (approach B) that hides the code.
+1. **Start link** for Binder, so that the notebook runs in the browser. Needs a
+   public repository.
+2. **Voilà page** (approach B) that hides the code.
 
-Order: step 1, then 2, then 9 and 10. The rest as needed.
-
-## Acceptance (for steps 1 and 2)
+## Acceptance
 
 1. Without `canvas.author`, the reference pictures are identical to before.
 2. With `canvas.author`, the picture contains that name and not `J. Wendt`.
 3. All tests pass with the oldest and the newest supported Python.
-4. "Run all" creates and changes no files.
+4. "Run All" creates and changes no files.
 5. For each example file, the panel shows the same picture as
    `make_picture(load_controls(file))`.
 6. The controls shown by the panel make the same picture in code.
 7. An invalid value gives a message and no traceback; the last picture stays.
-8. Someone who does not know GenPic saves an own picture without editing code.
+8. **Keep** leaves the kept values of every figure unchanged under a new seed.
+9. A saved picture that is opened again is identical, except for the timestamp.
+10. Someone who does not know GenPic saves an own picture without editing code
+    (to be tried with a person).
 
-`gp_notebook.py` separates building controls (tested with pytest) from the
-widgets (thin, tested by setting their values).
-
-## Open decisions
-
-1. Should the repository become public? Steps 1 and 2 also help without this;
-   step 4 depends on it.
-2. Which name should pictures by other people carry when they enter none:
-   none at all, or `GenPic`? (Proposal: none.)
-3. Should `generate-SVG-01.py` replace the German notebook later, or should
-   both be kept? Two copies have to be maintained twice. (Proposal: develop
-   only the English one further.)
+Tests: `tests/test_sharing.py`, `tests/test_notebook.py`.

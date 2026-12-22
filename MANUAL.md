@@ -8,7 +8,7 @@ again.
 
 ## Setup
 
-GenPic needs Python 3.15 and [uv](https://docs.astral.sh/uv/).
+GenPic needs Python 3.10 or newer and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync                  # creates .venv with lxml, jupyter and pytest
@@ -123,7 +123,8 @@ Attributes a shape does not use are ignored, so one file can mix shapes.
   "size": ["21in", "21in"],
   "background": { "fill": "white", "opacity": 1, "stroke": "goldenrod",
                   "stroke-opacity": 0.7, "stroke-width": 0.5 },
-  "copyright": "© d-j-w, Hamburg 2016"
+  "copyright": "© d-j-w, Hamburg 2016",
+  "author": "J. Wendt"
 }
 ```
 
@@ -131,7 +132,7 @@ Attributes a shape does not use are ignored, so one file can mix shapes.
 number with an optional unit such as `in`, `cm`, `px`). Computed coordinates
 are rounded to 2 decimals, so use a canvas of about 100, not 1. All
 keys are optional; the values above are the defaults (no copyright by
-default). The copyright is written bottom left with the creation timestamp
+default). `author` is stored in the file as `Picture by …`. The copyright is written bottom left with the creation timestamp
 appended.
 
 ### Structures
@@ -204,7 +205,8 @@ palettes = load_palettes()                 # {number: [colours]}, 776 palettes
 get_palette(533)
 random_palette(random.Random(1))           # (number, colours)
 generate_palette(5, random.Random(), steps=(30, 30, 31))
-add_palette(['#112233', 'navy'])           # appends to color-palettes.json, returns the number
+add_palette(['#112233', 'navy'], 'my-palettes.json')   # own file, returns the number
+add_palette(['#112233', 'navy'])           # appends to color-palettes.json
 HTML(palette_to_html([1, 2, 533]))         # colour table in the notebook
 ```
 
@@ -219,6 +221,8 @@ HTML(palette_to_html([1, 2, 533]))         # colour table in the notebook
 | `make_picture(controls, created=None, palette_file=None)` | The SVG document as a string. `palette_file`: use your own palette file, also in `load_controls` and `validate_controls`. |
 | `save_picture(svg, directory='svg', compressed=False)` | Write the file, return its name. |
 | `load_picture_controls(fname)` | Controls stored in a saved `.svg`/`.svgz`. |
+| `controls_from_svg(data)` | The same from the bytes of a file. |
+| `fixed_values(controls, names)` | Entries that keep the present value of every figure when the seed changes. |
 
 Change controls in Python and check them again:
 
@@ -241,8 +245,16 @@ file, change it, show the picture, save it, show the newest saved picture,
 make it again from its stored controls, and look at, generate and save
 palettes.
 
-`generate-SVG-01.py` is an English copy of it, stored as text. How to open and
-use it: [MANUAL-generate-SVG-01.md](MANUAL-generate-SVG-01.md).
+There are three English notebooks for everyone:
+
+| Notebook | Content |
+|---|---|
+| `generate-SVG-01.ipynb` | control panel, no code needed: [manual](MANUAL-generate-SVG-01.md) |
+| `generate-SVG-02-examples.ipynb` | making pictures in Python, examples |
+| `generate-SVG-03-palettes.ipynb` | palettes in Python |
+
+`gp_notebook.py` holds the panel (`studio()`) and the helpers `show`, `example`,
+`svg_to_png` and `save_png`.
 
 ## Development
 
@@ -256,7 +268,7 @@ first, then tested in `tests/`, then built in `gp_basics.py`.
 | `003-picture-structures.md` | canvas, structures, saving and remaking pictures |
 | `004-palettes.md` | colours and palette references |
 | `005-more-shapes-and-structures.md` | ellipse, ngon, star, arc; honeycomb, wave, sunflower; lines in structures |
-| `006-interactive-notebook.md` | proposals for an interactive notebook (not built yet) |
+| `006-interactive-notebook.md` | control panel, notebooks for everyone |
 
 `uv run pytest` runs all tests.
 

@@ -16,7 +16,6 @@ dependencies = [
 dev = [
     "ipywidgets>=8.1",      # control panel (gp_notebook.py)
     "jupyter>=1.1.1",
-    "jupytext>=1.17",       # opens the generate-SVG-*.py notebooks
     "pytest>=9.2.0",
     "resvg-py>=0.5",        # PNG export
 ]
