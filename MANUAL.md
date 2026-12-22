@@ -241,6 +241,9 @@ file, change it, show the picture, save it, show the newest saved picture,
 make it again from its stored controls, and look at, generate and save
 palettes.
 
+`generate-SVG-01.py` is an English copy of it, stored as text. How to open and
+use it: [MANUAL-generate-SVG-01.md](MANUAL-generate-SVG-01.md).
+
 ## Development
 
 The project grows spec by spec: each feature is described in `specs/`
@@ -253,6 +256,7 @@ first, then tested in `tests/`, then built in `gp_basics.py`.
 | `003-picture-structures.md` | canvas, structures, saving and remaking pictures |
 | `004-palettes.md` | colours and palette references |
 | `005-more-shapes-and-structures.md` | ellipse, ngon, star, arc; honeycomb, wave, sunflower; lines in structures |
+| `006-interactive-notebook.md` | proposals for an interactive notebook (not built yet) |
 
 `uv run pytest` runs all tests.
 
