@@ -11,7 +11,7 @@ from gp_basics import (load_palettes, get_palette, random_palette, generate_pale
                        add_palette, palette_to_html, is_color, resolve_palettes,
                        load_controls, validate_controls, generate_picture,
                        make_picture, save_picture, load_picture_controls,
-                       SVG_COLOR_NAMES)
+                       generate_figures, picture_to_svg, SVG_COLOR_NAMES)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PALETTES = os.path.join(ROOT, 'color-palettes.json')
@@ -253,3 +253,91 @@ def test_add_palette_keeps_file_when_writing_fails(tmp_path, monkeypatch):
         add_palette(['navy'], str(pal))
     assert pal.read_bytes() == before
     assert os.listdir(tmp_path) == ['pal.json']
+
+
+def small_file(tmp_path, **palettes):
+    p = tmp_path / 'small.json'
+    p.write_text(json.dumps({k.lstrip('p'): v for k, v in palettes.items()}))
+    return str(p)
+
+
+# random palettes must be long enough for take and index
+@pytest.mark.parametrize('seed', range(40))
+def test_random_palette_is_long_enough(seed):
+    c = controls(seed, fill=ref({'palette': 'random', 'take': [0, 5]}),
+                 canvas={'background': {'fill': {'palette': 'random', 'index': 4}}})
+    validate_controls(c)
+    r = resolve_palettes(c)
+    assert len(r['attributes']['fill']['input'][0]['colors']) == 5
+    assert is_color(r['canvas']['background']['fill']['color'])
+
+
+def test_random_palette_keeps_picks_that_fit():
+    """a seed whose first pick is long enough still gives that palette"""
+    for seed in range(40):
+        first = random.Random('{}:palette:fill'.format(seed)).choice(sorted(load_palettes()))
+        if len(get_palette(first)) >= 5:
+            r = resolve_palettes(controls(seed, fill=ref({'palette': 'random', 'take': [0, 5]})))
+            assert r['attributes']['fill']['input'][0]['chosen'] == first
+
+
+@pytest.mark.parametrize('bg', [{'palette': 'random', 'index': 500},
+                                {'palette': 'random', 'take': [0, 500]},
+                                {'palette': 'random', 'take': [0, 2], 'index': 2}])
+def test_random_palette_impossible_length(bg):
+    c = controls(canvas={'background': {'fill': bg}})
+    with pytest.raises(ValueError, match='canvas.background.fill'):
+        validate_controls(c)
+    with pytest.raises(ValueError, match='canvas.background.fill'):
+        make_picture(c, WHEN)
+
+
+# a resolved reference that is edited must not silently keep its old colours
+@pytest.mark.parametrize('change', [{'palette': 1}, {'take': [0, 2]}])
+def test_edited_reference_is_refused(change):
+    c = resolve_palettes(controls(fill=ref({'palette': 3})))
+    c['attributes']['fill']['input'][0].update(change)
+    for f in (validate_controls, resolve_palettes, make_picture):
+        with pytest.raises(ValueError, match="'fill'.*changed"):
+            f(c)
+
+
+def test_edited_background_index_is_refused():
+    c = resolve_palettes(controls(canvas={'background': {'fill': {'palette': 3, 'index': 0}}}))
+    c['canvas']['background']['fill']['index'] = 2
+    for f in (validate_controls, resolve_palettes, make_picture):
+        with pytest.raises(ValueError, match='canvas.background.fill.*changed'):
+            f(c)
+
+
+def test_replaced_reference_is_resolved_again():
+    c = resolve_palettes(controls(fill=ref({'palette': 3})))
+    c['attributes']['fill']['input'] = [{'palette': 1}]
+    validate_controls(c)
+    assert resolve_palettes(c)['attributes']['fill']['input'][0]['colors'] == get_palette(1)
+
+
+def test_references_without_source_still_work():
+    """pictures saved before 'source' existed are remade unchanged"""
+    old = {'palette': 3, 'colors': get_palette(3)}
+    c = controls(fill=ref(old))
+    validate_controls(c)
+    assert resolve_palettes(c) == c
+
+
+# own palette file
+def test_own_palette_file_is_used_everywhere(tmp_path):
+    pal = small_file(tmp_path, p3=['#000001', '#000002'], p900=['#000003'])
+    c = controls(fill=ref({'palette': 3}), stroke=ref({'palette': 900}))
+    validate_controls(c, pal)
+    want = {'#000001', '#000002'}
+    assert fills(generate_picture(c, palette_file=pal)) == want
+    assert fills(generate_figures(c, 30, palette_file=pal)) == want
+    svg = make_picture(c, WHEN, palette_file=pal)
+    assert svg == make_picture(resolve_palettes(c, pal), WHEN)
+    assert picture_to_svg(c, generate_picture(c, pal), WHEN, palette_file=pal) == svg
+
+
+def test_unknown_palette_when_resolving_names_attribute():
+    with pytest.raises(ValueError, match="'fill'.*553"):
+        make_picture(controls(fill=ref({'palette': 553})), WHEN)

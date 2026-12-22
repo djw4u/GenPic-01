@@ -243,11 +243,17 @@ def get_palette(number, fname=None):
     return palettes[int(number)]
 
 
-def random_palette(rng, palettes=None):
-    """(number, colours) of a palette picked with rng"""
+def random_palette(rng, palettes=None, min_colors=1):
+    """(number, colours) of a palette with at least min_colors, picked with rng"""
     palettes = palettes if palettes is not None else load_palettes()
-    number = rng.choice(sorted(palettes))
-    return number, palettes[number]
+    if not any(len(colors) >= min_colors for colors in palettes.values()):
+        raise ValueError('no palette has {} colours'.format(min_colors))
+    numbers = sorted(palettes)
+    # draw again instead of filtering first: a first pick that fits stays the same
+    while True:
+        number = rng.choice(numbers)
+        if len(palettes[number]) >= min_colors:
+            return number, palettes[number]
 
 
 def generate_palette(count, rng, steps=(1, 1, 1)):
@@ -428,12 +434,33 @@ def _is_ref(v):
     return isinstance(v, dict)
 
 
+def _ref_source(ref):
+    """The part of a reference that decides its colours"""
+    return {k: copy.deepcopy(ref[k]) for k in ('palette', 'take', 'index') if k in ref}
+
+
+def _check_not_edited(where, ref):
+    """Resolved colours must belong to the reference as it is now. Pictures
+    saved before 'source' existed do not have it and are accepted."""
+    if 'colors' in ref and 'source' in ref and ref['source'] != _ref_source(ref):
+        raise ValueError("{}: palette reference was changed after its colours were "
+                         "chosen; replace the whole reference, e.g. {{'palette': 1}}, "
+                         "to get new colours".format(where))
+
+
+def _colors_needed(ref):
+    """How many colours a palette must have for 'take' and 'index'"""
+    if 'take' in ref:
+        return ref['take'][1]
+    return ref.get('index', 0) + 1
+
+
 def _check_palette_ref(where, ref, source, background=False):
     """Check a palette reference (spec 004); where names it in errors"""
     def fail(msg):
         raise ValueError('{}: palette reference {}'.format(where, msg))
 
-    allowed = {'palette', 'take', 'colors', 'chosen'} | (
+    allowed = {'palette', 'take', 'colors', 'chosen', 'source'} | (
         {'index', 'color'} if background else set())
     unknown = set(ref) - allowed
     if unknown:
@@ -473,13 +500,18 @@ def _check_palette_ref(where, ref, source, background=False):
         if 'colors' not in ref and full is not None and t[1] > full:
             fail("'take' {} is outside the palette of {} colours".format(t, full))
         if size is None:
-            size = t[1] - t[0] if full is not None else None
+            size = t[1] - t[0]
     elif size is None:
         size = full
     if 'index' in ref:
         i = ref['index']
         if not (_is_int(i) and i >= 0) or (size is not None and i >= size):
             fail("'index' {} is outside the palette".format(i))
+    if p == 'random' and 'colors' not in ref:
+        need = _colors_needed(ref)
+        if all(len(colors) < need for colors in source.get().values()):
+            fail('needs {} colours, no palette has that many'.format(need))
+    _check_not_edited(where, ref)
 
 
 def validate_controls(controls, palette_file=None):
@@ -583,21 +615,27 @@ def load_controls(fname, palette_file=None):
     return resolve_palettes(controls, palette_file)
 
 
-def _resolve_ref(ref, rng, source):
+def _resolve_ref(where, ref, rng, source):
     p = ref['palette']
     if _is_int(p):
+        if p not in source.get():
+            raise ValueError('{}: palette {} does not exist'.format(where, p))
         colors = source.get()[p]
     elif p == 'random':
-        ref['chosen'], colors = random_palette(rng, source.get())
+        try:
+            ref['chosen'], colors = random_palette(rng, source.get(), _colors_needed(ref))
+        except ValueError as e:
+            raise ValueError('{}: {}'.format(where, e)) from None
     else:
         colors = generate_palette(p['generate'], rng, p.get('steps', (1, 1, 1)))
     if 'take' in ref:
         start, stop = ref['take']
         if stop > len(colors):
-            raise ValueError("palette reference: 'take' {} is outside palette of {} "
-                             "colours".format(ref['take'], len(colors)))
+            raise ValueError("{}: 'take' {} is outside palette of {} "
+                             "colours".format(where, ref['take'], len(colors)))
         colors = colors[start:stop]
     ref['colors'] = list(colors)
+    ref['source'] = _ref_source(ref)
 
 
 def resolve_palettes(controls, palette_file=None):
@@ -613,13 +651,18 @@ def resolve_palettes(controls, palette_file=None):
 
     for name in sorted(controls['attributes']):
         inp = controls['attributes'][name]['input']
-        if len(inp) == 1 and _is_ref(inp[0]) and 'colors' not in inp[0]:
-            _resolve_ref(inp[0], rng_for(name), source)
+        if len(inp) == 1 and _is_ref(inp[0]):
+            where = "attribute '{}'".format(name)
+            _check_not_edited(where, inp[0])
+            if 'colors' not in inp[0]:
+                _resolve_ref(where, inp[0], rng_for(name), source)
     bg_fill = controls.get('canvas', {}).get('background', {}).get('fill')
+    if _is_ref(bg_fill):
+        _check_not_edited('canvas.background.fill', bg_fill)
     if _is_ref(bg_fill) and ('colors' not in bg_fill or 'color' not in bg_fill):
         rng = rng_for('canvas.background.fill')
         if 'colors' not in bg_fill:
-            _resolve_ref(bg_fill, rng, source)
+            _resolve_ref('canvas.background.fill', bg_fill, rng, source)
         colors = bg_fill['colors']
         if 'index' in bg_fill:
             if bg_fill['index'] >= len(colors):
@@ -673,9 +716,9 @@ def _figure_rng(controls):
     return random.Random(controls['seed'])
 
 
-def generate_figures(controls, count):
+def generate_figures(controls, count, palette_file=None):
     """Return count figure values, reproducible from controls['seed']"""
-    controls = resolve_palettes(controls)
+    controls = resolve_palettes(controls, palette_file)
     rng = _figure_rng(controls)
     fifo_state = {}
     return [generate_figure(controls, rng, fifo_state) for _ in range(count)]
@@ -841,9 +884,9 @@ def _placements(structure, canvas, rng):
     return [{'centre': (centre[0] + px, centre[1] + py)} for px, py in points]
 
 
-def generate_picture(controls):
+def generate_picture(controls, palette_file=None):
     """All figure values of the picture in drawing order (spec 003)"""
-    controls = resolve_palettes(controls)
+    controls = resolve_palettes(controls, palette_file)
     rng = _figure_rng(controls)
     structure = controls.get('structure', DEFAULT_STRUCTURE)
     skip = STRUCTURE_SETS[structure['type']]
@@ -871,9 +914,9 @@ def _svg(tag):
     return '{%s}%s' % (SVG_NS, tag)
 
 
-def picture_to_svg(controls, figures, created=None):
+def picture_to_svg(controls, figures, created=None, palette_file=None):
     """The SVG document as string; created: timestamp for the copyright"""
-    controls = resolve_palettes(controls)
+    controls = resolve_palettes(controls, palette_file)
     canvas = _canvas(controls)
     w, h = canvas['width'], canvas['height']
     root = etree.Element(_svg('svg'), nsmap={None: SVG_NS}, attrib={
@@ -898,8 +941,8 @@ def picture_to_svg(controls, figures, created=None):
                           pretty_print=True).decode('utf-8')
 
 
-def make_picture(controls, created=None):
-    controls = resolve_palettes(controls)
+def make_picture(controls, created=None, palette_file=None):
+    controls = resolve_palettes(controls, palette_file)
     return picture_to_svg(controls, generate_picture(controls), created)
 
 

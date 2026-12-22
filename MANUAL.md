@@ -166,9 +166,17 @@ add `"index": n` to take colour `n`; otherwise one is picked with the seed.
 ```
 
 When the controls are loaded, each reference gets the colours it stands
-for (`"colors"`, plus `"chosen"` for a random palette and `"color"` for the
-background). Pictures store these, so they keep their colours even if
+for (`"colors"` and `"source"`, plus `"chosen"` for a random palette and
+`"color"` for the background). Pictures store these, so they keep their colours even if
 `color-palettes.json` changes later.
+
+To change the colours of loaded controls, replace the whole reference.
+Changing only `palette`, `take` or `index` inside it is an error, because
+the stored colours would no longer match:
+
+```python
+c['attributes']['fill']['input'] = [{'palette': 1}]
+```
 
 Palette functions:
 
@@ -191,7 +199,7 @@ HTML(palette_to_html([1, 2, 533]))         # colour table in the notebook
 | `validate_controls(controls)` | Check a controls dict, e.g. after changing it. |
 | `resolve_palettes(controls)` | Copy with palette references filled in. |
 | `generate_picture(controls)` | The figures as values: `{"tag": "circle", "attrs": {...}}`. |
-| `make_picture(controls, created=None)` | The SVG document as a string. |
+| `make_picture(controls, created=None, palette_file=None)` | The SVG document as a string. `palette_file`: use your own palette file, also in `load_controls` and `validate_controls`. |
 | `save_picture(svg, directory='svg', compressed=False)` | Write the file, return its name. |
 | `load_picture_controls(fname)` | Controls stored in a saved `.svg`/`.svgz`. |
 

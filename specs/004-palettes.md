@@ -62,7 +62,12 @@ colours it stands for:
   "chosen": 1 }
 ```
 
-- `"chosen"` records the palette number a `"random"` reference picked.
+- `"chosen"` records the palette number a `"random"` reference picked. Only
+  palettes long enough for `take` and `index` are picked.
+- `"source"` records the `palette`, `take` and `index` the colours were
+  chosen from. If they are changed later while `"colors"` is still there,
+  that is a `ValueError`; replace the whole reference to get new colours.
+  Pictures saved without `"source"` are used as they are.
 - A reference that already has `"colors"` is used as it is and never
   looked up again. So a picture's embedded controls (spec 003) make the
   same picture even if `color-palettes.json` changes later.
@@ -74,7 +79,7 @@ colours it stands for:
   figures are drawn from the seed.
 - A background reference also stores the colour it picked as `"color"`.
 - `make_picture` and `generate_picture` resolve unresolved references
-  themselves (the same way), so controls changed in the notebook work
+  themselves (the same way; pass `palette_file` for an own file), so controls changed in the notebook work
   without loading them again; the SVG embeds the resolved controls.
 
 ## Validation (added)
@@ -88,6 +93,9 @@ colours it stands for:
 - `take` is not `[start, stop]` with `0 <= start < stop <= len(palette)`
 - `"colors"` is present but empty or holds something that is not a colour
 - `index` is outside the palette
+- no palette is long enough for the `take` or `index` of a `"random"`
+  reference
+- a resolved reference was changed (see `"source"` above)
 - any colour given directly in `fill`, `stroke` or the background is not a
   colour (this is new for hand-written lists too)
 
@@ -97,7 +105,7 @@ colours it stands for:
 |---|---|
 | `load_palettes(fname=default)` | All palettes as `{number: colours}`; checks every colour. |
 | `get_palette(number)` | One palette (exists today, now with an int key and a clear error). |
-| `random_palette(rng)` | `(number, colours)` of a palette picked with `rng`. |
+| `random_palette(rng, palettes=None, min_colors=1)` | `(number, colours)` of a palette with at least `min_colors` colours, picked with `rng`. |
 | `generate_palette(count, rng, steps=(1, 1, 1))` | New random colours as `#RRGGBB`. |
 | `add_palette(colors, fname=default)` | Adds a palette under the next free number (highest + 1), keeps one palette per line, returns the number. If writing fails, the old file stays as it was. |
 | `palette_to_html(numbers_or_lists)` | An HTML table of colour swatches with their codes, for the notebook. |
