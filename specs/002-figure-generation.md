@@ -48,6 +48,9 @@ the box:
   side `s = min(width, height / sin(60°))`, triangle height
   `h = s · sin(60°)`, top corners at `(x + (width − s)/2, y + (height − h)/2)`
   and that plus `s` horizontally, bottom point centred below.
+  Exception: in a `grid` (spec 003) the triangle is stretched to the whole
+  cell: top corners in the cell's top corners, point in the middle of its
+  bottom edge.
 
 A **line** goes from `(x1, y1)` to `(x2, y2)`. It has no box.
 

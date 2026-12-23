@@ -418,9 +418,10 @@ def line_in_box(x, y, w, h, angle=0):
     return dict(zip(LINE_POINTS, map(_clean, (cx - dx, cy - dy, cx + dx, cy + dy))))
 
 
-def build_figure(values):
+def build_figure(values, fill_box=False):
     """Turn one figure's chosen values into {'tag': svg tag, 'attrs': {...}}
-    following the box model of specs 002 and 005. No randomness."""
+    following the box model of specs 002 and 005. No randomness.
+    fill_box: stretch a triangle to the whole box instead of keeping it equilateral"""
     shape = tag = values['shape']
     if shape == 'line':
         geometry = {k: str(values[k]) for k in LINE_POINTS}
@@ -445,7 +446,8 @@ def build_figure(values):
         else:
             tag = 'polygon'
             if shape == 'polygon':
-                corners = triangle_in_box(x, y, w, h)
+                corners = (((x, y), (x + w, y), (x + w / 2, y + h)) if fill_box
+                           else triangle_in_box(x, y, w, h))
             elif shape == 'ngon':
                 corners = corners_in_box([1] * _shape_value(values, 'sides'), x, y, w, h)
             else:
@@ -1068,7 +1070,7 @@ def generate_picture(controls, palette_file=None):
         if values['shape'] == 'line' and 'x' in place:
             values.update(line_in_box(*(values[k] for k in BOX_ATTRIBUTES),
                                       values.get('transform', 0)))
-        figures.append(build_figure(values))
+        figures.append(build_figure(values, fill_box=structure['type'] == 'grid'))
     if structure.get('shuffle'):
         rng.shuffle(figures)
     if 'id' not in controls['attributes']:

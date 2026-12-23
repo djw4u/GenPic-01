@@ -104,7 +104,7 @@ Attributes a shape does not use are ignored, so one file can mix shapes.
 - **rect** fills the box.
 - **circle** is the largest circle that fits, centred.
 - **polygon** is the largest equilateral triangle that fits, flat side on
-  top, point down, centred.
+  top, point down, centred. In a `grid` it is stretched to fill the whole cell.
 - **ellipse** fills the box.
 - **ngon** is the largest regular polygon that fits, corner on top, centred.
 - **star** is the largest star that fits, spike on top, centred.

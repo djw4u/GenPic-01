@@ -5,7 +5,8 @@ import random
 import pytest
 from lxml import etree
 
-from gp_basics import build_figure, figure_to_svg, load_controls
+from gp_basics import (build_figure, figure_to_svg, generate_picture,
+                       load_controls)
 
 TOL = 0.01   # computed values are rounded to 2 decimals
 
@@ -155,3 +156,24 @@ def test_valid_line_and_rect_controls(tmp_path):
 def test_figure_to_svg_escapes_values():
     e = etree.fromstring(figure_to_svg(build_figure(box('rect', id='a"&<b'))))
     assert e.get('id') == 'a"&<b'
+
+
+# triangles in a grid fill their cell, elsewhere they stay equilateral
+@pytest.mark.parametrize('rows, columns, expected', [
+    (10, 10, '0,0 10,0 5,10'),
+    (10, 5, '0,0 20,0 10,10'),
+    (5, 10, '0,0 10,0 5,20'),
+])
+def test_grid_triangle_fills_cell(rows, columns, expected):
+    figures = generate_picture({
+        'format': 1, 'seed': 1, 'canvas': {'width': 100, 'height': 100},
+        'structure': {'type': 'grid', 'rows': rows, 'columns': columns},
+        'attributes': {'shape': ch('polygon')}})
+    assert figures[0]['attrs']['points'] == expected
+
+
+def test_triangle_outside_grid_stays_equilateral():
+    figures = generate_picture({
+        'format': 1, 'seed': 1, 'structure': {'type': 'random', 'count': 1},
+        'attributes': {**BASE, 'shape': ch('polygon'), 'width': ch(10), 'height': ch(10)}})
+    assert figures[0]['attrs']['points'] == '0,0.67 10,0.67 5,9.33'
